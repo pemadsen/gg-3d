@@ -1,0 +1,1737 @@
+<!doctype html><html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<title>Garden Grid 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: fuldskærms 3D-scene, ét kontrolpanel som en tegningshoved-blok nederst til venstre */
+:root {
+  --bg: #e9ecea;          /* himmel bag scenen */
+  --panel: rgba(250, 249, 246, 0.93);
+  --fg: #1d1f1e;
+  --muted: #5f6662;
+  --line: #cfd4d0;
+  --accent: #9a4a24;      /* Corten */
+  --accent-fg: #ffffff;
+  --warn: #8a5a00;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1e1d; --panel: rgba(28, 31, 30, 0.92); --fg: #e8ebe8; --muted: #a2aaa5;
+    --line: #3a403d; --accent: #c8693b; --accent-fg: #1b1e1d; --warn: #e0a84a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1e1d; --panel: rgba(28, 31, 30, 0.92); --fg: #e8ebe8; --muted: #a2aaa5;
+  --line: #3a403d; --accent: #c8693b; --accent-fg: #1b1e1d; --warn: #e0a84a; color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); overflow: hidden; }
+#scene { position: fixed; inset: 0; }
+#scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#foto-prikker { position: fixed; inset: 0; pointer-events: none; }
+#xr-overlay { position: fixed; inset: auto 0 0 0; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: center; font: 15px system-ui, sans-serif; color: #fff; }
+#xr-overlay[hidden] { display: none; }
+#xr-overlay p { margin: 0; padding: 6px 10px; background: rgba(0,0,0,.55); border-radius: 8px; text-align: center; }
+#xr-overlay div { display: flex; gap: 8px; }
+#xr-overlay button { font: inherit; padding: 12px 18px; border-radius: 10px; border: 0; background: rgba(255,255,255,.92); color: #111; }
+#foto-prikker span { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  border: 2px solid #fff; background: rgba(232, 89, 12, 0.85); color: #fff; font: 600 11px/18px var(--body); text-align: center; }
+.panel {
+  position: fixed;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+.hoved { display: grid; gap: 2px; }
+.hoved h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 20px; letter-spacing: 0.01em; }
+.hoved p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.gruppe { display: grid; gap: 6px; }
+.etiket { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.knapper { display: flex; flex-wrap: wrap; gap: 6px; }
+.knapper button {
+  font: 500 12.5px/1 var(--body); color: var(--fg); background: transparent;
+  border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer;
+}
+.knapper button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.knapper button:disabled { opacity: 0.45; cursor: default; }
+.knapper button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vaerktoej { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.vaerktoej button { padding: 8px 6px; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.45; min-height: 1.45em; }
+.advarsel { font-size: 12px; color: var(--warn); line-height: 1.45; }
+.advarsel:empty { display: none; }
+.rk { display: flex; align-items: center; gap: 10px; }
+.rk input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.rk input[type="number"] { font: inherit; font-size: 13px; width: 6em; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); }
+.rk button { font: 500 12.5px/1 var(--body); color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.tal { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg); white-space: nowrap; }
+.noegletal { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 12.5px; margin: 0; }
+.noegletal dt { color: var(--muted); }
+.noegletal dd { margin: 0; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.lag { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.lag label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.lag input { accent-color: var(--accent); }
+.fod { font-size: 11px; color: var(--muted); line-height: 1.45; border-top: 1px solid var(--line); padding-top: 10px; }
+.fod code { font-family: var(--mono); font-size: 10.5px; }
+#status {
+  position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  font: 12px var(--mono); color: var(--muted); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 10px;
+}
+.kompas {
+  position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
+  width: 44px; height: 44px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line);
+  display: grid; place-items: center; font: 700 12px var(--display); color: var(--fg);
+}
+.kompas span { display: block; transform-origin: 50% 50%; }
+@media (max-width: 520px) {
+  .panel { padding: 12px; gap: 10px; max-height: 48vh; }
+  .hoved p { display: none; }
+}
+</style>
+
+<div id="scene" aria-label="3D-model af Garden Grid. Klik på et plus-felt for at tilføje et modul."></div>
+<div class="kompas" aria-hidden="true"><span id="nord">N</span></div>
+<div id="status">Indlæser dele …</div>
+
+<section class="panel" aria-label="Kontroller">
+  <div class="hoved">
+    <h1>Garden Grid</h1>
+    <p>Byg dit eget anlæg af rigtige dele fra spec og CAD (v0.1). Klik på et plus-felt for at tilføje et modul, eller på et modul for at ændre det med det valgte værktøj.</p>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-start">Start fra</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-start">
+      <button data-preset="grid01">Grid 01</button>
+      <button data-preset="grid65">Grid 65</button>
+      <button data-preset="orangeri">Orangeri</button>
+      <button data-preset="et">Ét modul</button>
+    </div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-konf">Konfiguration</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-konf">
+      <button id="k-gem">Gem som fil</button>
+      <button id="k-aabn">Åbn fil</button>
+    </div>
+    <input id="k-fil" type="file" accept=".json,application/json" hidden>
+    <div class="hint" id="k-status" role="status" aria-live="polite">Anlæg, kort, skel, sol og kamera huskes automatisk i denne browser. Gem som fil for at bruge det på en anden computer eller sende det videre.</div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-v">Værktøj</span>
+    <div class="knapper vaerktoej" role="group" aria-labelledby="lbl-v">
+      <button data-v="sol" aria-pressed="true">Solmodul</button>
+      <button data-v="lamel" aria-pressed="false">Lameller</button>
+      <button data-v="aaben" aria-pressed="false">Åbent tag</button>
+      <button data-v="daek" aria-pressed="false">Dæk</button>
+      <button data-v="shelter" aria-pressed="false">Shelter</button>
+      <button data-v="sanctuary" aria-pressed="false">Sanctuary</button>
+      <button data-v="work" aria-pressed="false">Work Core</button>
+      <button data-v="utility" aria-pressed="false">Utility Core</button>
+      <button data-v="grow" aria-pressed="false">Grow Core</button>
+      <button data-v="tek" aria-pressed="false">Kantrække</button>
+      <button data-v="drej" aria-pressed="false">Drej</button>
+      <button data-v="fjern" aria-pressed="false">Fjern</button>
+    </div>
+    <div class="knapper">
+      <button id="fortryd" disabled>Fortryd</button>
+    </div>
+    <div class="hint" id="hint" role="status" aria-live="polite"></div>
+    <div class="advarsel" id="advarsel" role="status" aria-live="polite"></div>
+  </div>
+
+  <dl class="noegletal" aria-label="Nøgletal">
+    <dt>Moduler</dt><dd id="t-mod">–</dd>
+    <dt>Solcelleeffekt</dt><dd id="t-kwp">–</dd>
+    <dt>Lukket areal (kabiner, Grow Core)</dt><dd id="t-luk">–</dd>
+    <dt>Åbent areal</dt><dd id="t-aab">–</dd>
+    <dt>Jordskruer · noder</dt><dd id="t-skr">–</dd>
+    <dt>Regnvand i tanke</dt><dd id="t-vand">–</dd>
+  </dl>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-sol">Sol ved 56° nord</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-sol">
+      <button data-dekl="23.44" aria-pressed="true">21. juni</button>
+      <button data-dekl="0" aria-pressed="false">21. marts</button>
+      <button data-dekl="-23.44" aria-pressed="false">21. december</button>
+    </div>
+    <div class="rk">
+      <input id="tid" type="range" min="5" max="23.5" step="0.25" value="14" aria-label="Soltid">
+      <span class="tal" id="tid-tal">14:00</span>
+    </div>
+    <span class="tal" id="sol-tal">solhøjde –</span>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-vis">Vis</span>
+    <div class="lag" role="group" aria-labelledby="lbl-vis">
+      <label><input type="checkbox" checked data-kat="sol"> Solpaneler</label>
+      <label><input type="checkbox" checked data-kat="lamel"> Lameller</label>
+      <label><input type="checkbox" checked data-kat="rum"> Rum og glas</label>
+      <label><input type="checkbox" checked data-kat="tech"> Kantrække</label>
+      <label><input type="checkbox" checked data-kat="gulv"> Gulv</label>
+      <label><input type="checkbox" checked id="v-felter"> Plus-felter</label>
+    </div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-kam">Kamera</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-kam">
+      <button data-kam="over">Oversigt</button>
+      <button data-kam="oeje">Øjenhøjde</button>
+      <button data-kam="plan">Fra oven</button>
+    </div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-foto">Billede</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-foto">
+      <button id="foto" aria-pressed="false">Fotomodus</button>
+      <button id="aften" aria-pressed="false">Aftenlys</button>
+      <button id="gem" hidden>Gem billede</button>
+    </div>
+    <div class="hint" id="foto-hint" hidden>Himmel, bløde skygger, materialer, møbler, planter og træer. Møbler og planter er eksempler, ikke en del af produktet.</div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-xr">I haven (AR/VR)</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-xr">
+      <button id="xr-ar" hidden>Stil anlægget i haven (AR)</button>
+      <button id="xr-vr" hidden>Gå rundt i VR</button>
+    </div>
+    <div class="hint" id="xr-status" role="status" aria-live="polite">Tjekker om browseren kan vise AR …</div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-grund">Din grund</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-grund">
+      <button id="g-hent">Hent kortbillede</button>
+      <button data-g="maal" aria-pressed="false" disabled>Målestok</button>
+      <button data-g="flyt" aria-pressed="false" disabled>Flyt kort</button>
+      <button data-g="skel" aria-pressed="false" disabled>Tegn skel</button>
+      <button id="g-ryd" disabled>Ryd</button>
+    </div>
+    <input id="g-fil" type="file" accept="image/*,.json,application/json" hidden>
+    <div class="rk" id="g-drej-rk" hidden><span class="tal">Drej</span><input id="g-drej" type="range" min="-180" max="180" step="1" value="0" aria-label="Drej kortet"><span class="tal" id="g-drej-tal">0°</span></div>
+    <div class="rk" id="g-maal-rk" hidden><span class="tal" id="g-maal-tekst"></span><input id="g-maal" type="number" min="0.5" step="0.1" inputmode="decimal" aria-label="Den rigtige afstand i meter"><button id="g-maal-ok">OK</button></div>
+    <div class="hint" id="g-status" role="status" aria-live="polite">Hent et luftfoto set lige oppefra (ortofoto) eller en grundpakke. Billedet bliver i din browser og sendes ingen steder hen.</div>
+  </div>
+
+  <div class="gruppe">
+    <span class="etiket" id="lbl-mont">Dit foto</span>
+    <div class="knapper" role="group" aria-labelledby="lbl-mont">
+      <button id="m-hent">Hent foto af haven</button>
+      <button id="m-marker" aria-pressed="false" disabled>Marker hjørner</button>
+      <button id="m-afslut" disabled>Afslut foto</button>
+    </div>
+    <input id="m-fil" type="file" accept="image/*" hidden>
+    <div class="rk"><span class="tal">Pindene</span><input id="m-b" type="number" min="0.5" step="0.1" value="3.7" inputmode="decimal" aria-label="Firkantens bredde i meter"><span class="tal">×</span><input id="m-d" type="number" min="0.5" step="0.1" value="3.7" inputmode="decimal" aria-label="Firkantens dybde i meter"><span class="tal">m</span></div>
+    <div class="hint" id="m-status" role="status" aria-live="polite">Sæt fire pinde i haven i en firkant på 3,7 × 3,7 m, der hvor søjlerne i anlæggets forreste venstre modul skal stå. Tag et foto, hvor alle fire kan ses, hent det her, og klik på pindene. Fotoet bliver i din browser.</div>
+  </div>
+
+  <div class="fod">Koncept- og prototypemodel, ikke produktionstegning. Lukket areal tæller med i bebyggelsen. Hvordan solmoduler regnes, afventer kommunen. Delene genereres af <code>cad/visualisering.py</code> fra <code>spec/grid.yaml</code>. Træk for at dreje, knib eller rul for at zoome. Adressen gemmer anlægget, så det kan deles.</div>
+</section>
+
+<div id="xr-overlay" hidden><p id="xr-tekst">Peg på græsset og tryk for at stille anlægget.</p><div><button id="xr-drej">Drej 15°</button><button id="xr-slut">Afslut</button></div></div>
+
+<script>
+// fejlvisning: hvis 3D-koden ikke kan starte (fx i en anden browser), skal man kunne se hvorfor
+window.GG = { trin: "3D-koden er ikke startet (three.js hentes fra cdn.jsdelivr.net)" };
+function ggFejl(tekst) {
+  const s = document.getElementById("status"); if (!s || window.GG.klar) return;
+  s.hidden = false; s.textContent = tekst;
+}
+addEventListener("error", e => {
+  const kilde = e.target && e.target !== window ? (e.target.src || e.target.href || e.target.tagName) : "";
+  ggFejl("Fejl: " + (e.message || "kunne ikke hente " + kilde) + (e.lineno ? " (linje " + e.lineno + ")" : ""));
+}, true);
+addEventListener("unhandledrejection", e => ggFejl("Fejl: " + (e.reason && e.reason.message || e.reason)));
+setTimeout(() => {
+  if (window.GG.klar) return;
+  const b = (navigator.userAgent.match(/(OculusBrowser|Chrome|Firefox|Safari)\/[\d.]+/) || ["ukendt"])[0];
+  ggFejl("Hænger efter 25 s: " + window.GG.trin + " (" + b + ")");
+  const x = document.getElementById("xr-status");
+  if (x && /Tjekker/.test(x.textContent)) x.textContent = "AR-tjekket svarede ikke. navigator.xr: " + (navigator.xr ? "findes" : "findes ikke");
+}, 25000);
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+window.GG.trin = "3D-koden er startet";
+
+const LAT = 56 * Math.PI / 180;
+const el = document.getElementById("scene");
+const status = document.getElementById("status");
+const hint = document.getElementById("hint");
+const advarsel = document.getElementById("advarsel");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+el.appendChild(renderer.domElement);
+const prikLag = document.createElement("div"); prikLag.id = "foto-prikker"; document.body.appendChild(prikLag);
+renderer.domElement.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  status.hidden = false;
+  status.textContent = "3D-visningen er gået i stå, fordi grafikkortet løb tør for hukommelse. Genindlæs siden.";
+});
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+function himmel(top, bund) {
+  const c = document.createElement("canvas"); c.width = 2; c.height = 256;
+  const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top); gr.addColorStop(1, bund); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const DAG = himmel("#9fb8cc", "#dfe6df"), NAT = himmel("#0b1424", "#2b3346");
+scene.background = DAG;
+scene.fog = new THREE.Fog(0xdfe6df, 40, 110);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = !reduceMotion;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 1.5; controls.maxDistance = 80;
+
+const hemi = new THREE.HemisphereLight(0xdfe8f0, 0x5d6b4a, 0.55);
+scene.add(hemi);
+const sol = new THREE.DirectionalLight(0xfff4e2, 2.6);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.02;
+scene.add(sol, sol.target);
+
+function graesTekstur() {
+  const n = 256, c = document.createElement("canvas"); c.width = c.height = n;
+  const g = c.getContext("2d"); g.fillStyle = "#6d8a4c"; g.fillRect(0, 0, n, n);
+  for (let i = 0; i < 9000; i++) {
+    const v = 90 + Math.random() * 60;
+    g.fillStyle = `rgba(${v * 0.55 | 0},${v | 0},${v * 0.4 | 0},0.35)`;
+    g.fillRect(Math.random() * n, Math.random() * n, 1, 2 + Math.random() * 3);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(80, 80); return t;
+}
+const jord = new THREE.Mesh(new THREE.CircleGeometry(110, 64),
+  new THREE.MeshStandardMaterial({ map: graesTekstur(), roughness: 1, metalness: 0 }));
+jord.rotation.x = -Math.PI / 2; jord.receiveShadow = true;
+scene.add(jord);
+
+// materialer pr. materialegruppe i delbiblioteket ("<del>__<materiale>")
+const M = {
+  corten: new THREE.MeshPhysicalMaterial({ color: 0x4f2513, roughness: 0.92, metalness: 0.15, sheen: 0.25, sheenColor: 0x7a3a1c }),
+  bambus: new THREE.MeshStandardMaterial({ color: 0xb08656, roughness: 0.55, metalness: 0 }),
+  panel: new THREE.MeshPhysicalMaterial({ color: 0x0b0f16, roughness: 0.12, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 }),
+  aas: new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.5, metalness: 0.6 }),
+  lamel: new THREE.MeshStandardMaterial({ color: 0x1e1f21, roughness: 0.45, metalness: 0.65 }),
+  skrue: new THREE.MeshStandardMaterial({ color: 0x8f9599, roughness: 0.4, metalness: 0.85 }),
+  kabine: new THREE.MeshStandardMaterial({ color: 0x8c6a45, roughness: 0.7, metalness: 0 }),
+  glas: new THREE.MeshPhysicalMaterial({ color: 0xd8e7ec, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false }),
+  techcore: new THREE.MeshStandardMaterial({ color: 0x7d5e3d, roughness: 0.7, metalness: 0 }),
+  techdoer: new THREE.MeshStandardMaterial({ color: 0x2a2c2f, roughness: 0.55, metalness: 0.45 }),
+  jord: new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: 1, metalness: 0 }),
+  plante: new THREE.MeshStandardMaterial({ color: 0x4f7a32, roughness: 0.9, metalness: 0, flatShading: true }),
+  sokkel: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9, metalness: 0 }),
+  led: new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.6, emissive: 0xffc98a, emissiveIntensity: 0 }),
+};
+M.hoejbed = M.corten;
+
+// --- Delbibliotek -----------------------------------------------------------
+const DELE = ["node", "bundnode", "rem", "led", "bundvange", "skrue", "gulv", "sol", "lamel", "glastag", "glasvaeg", "glasvaeg_doer", "hoejbede", "shelter", "sanctuary", "work", "utility",
+  "tek_techcore", "tek_kammer1", "tek_kammer2", "tek_udedel", "tek_opbevaring", "tek_hynder", "tek_redskaber", "tek_utility_a", "tek_utility_b", "tek_plantekasse", "gulv_tek", "gulv_slot"];
+// pladser i yderste række (0030, 0031, 0035): t Tech-Core, 1 kammer 1, 2 kammer 2, u udedel, o opbevaring,
+// h hynder, r redskaber, U+V udstyrsrum over to pladser, p plantekasse, - tom (gulv)
+const PLADS = { t: "tek_techcore", "1": "tek_kammer1", "2": "tek_kammer2", u: "tek_udedel", o: "tek_opbevaring", p: "tek_plantekasse", h: "tek_hynder", r: "tek_redskaber", U: "tek_utility_a", V: "tek_utility_b" };
+const TEK_CYKLUS = [null, "t--", "1t2", "ut1", "1tu", "VUt", "pp-", "ppp"];
+const TEK_TEKST = {
+  "t--": "Teknikvæg med Tech-Core. Fliserne bliver liggende på de tomme pladser.",
+  "1t2": "Teknikvæg med kammer 1 (regnvand), Tech-Core i midten og kammer 2 (filtreret). Midterpladsen ligger over midterdrageren og får kun lette skabe.",
+  "ut1": "Teknikvæg med varmepumpens udedel bag lameller, Tech-Core i midten og kammer 1.",
+  "1tu": "Samme teknikvæg spejlet: udedelen i den anden ende, fx længst fra en Sanctuary.",
+  "VUt": "Tech & Utility Core: udstyrsrum over to pladser til hynder, redskaber og robotplæneklipper, og et låst teknikrum. Skydedøre til begge rum.",
+  "pp-": "Fire plantekasser, én pr. flise, og en plads med fliser, fx til en stikstander ved søjlen.",
+  "ppp": "Seks plantekasser, én pr. flise. De står på terrassefødder på jorden med luft under.",
+};
+const lib = {};
+let MAAL = null;
+
+async function hentDele() {
+  // delene ligger som base64-kodet GLB i en JSON-fil (artefakter serverer ikke .glb)
+  window.GG.trin = "henter dele.json";
+  const svar = await fetch("dele.json");
+  if (!svar.ok) throw new Error(`HTTP ${svar.status}`);
+  const { glb, maal } = await svar.json();
+  MAAL = maal;
+  const bin = Uint8Array.from(atob(glb), c => c.charCodeAt(0));
+  window.GG.trin = "pakker delene ud (GLB)";
+  const gltf = await new GLTFLoader().parseAsync(bin.buffer, "");
+  for (const navn of DELE) {
+    const o = gltf.scene.getObjectByName(navn);
+    if (!o) throw new Error(`Delen ${navn} mangler`);
+    o.removeFromParent();
+    o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
+    o.traverse(m => {
+      if (!m.isMesh) return;
+      let p = m, mat = null;
+      // flere primitiver i én mesh får navne som "rem__corten_0"
+      while (p && !mat) { if (p.name && p.name.includes("__")) mat = p.name.split("__")[1].replace(/_\d+$/, ""); p = p.parent; }
+      m.material = M[mat] || M.corten;
+      if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals();
+      if (!m.geometry.attributes.uv) boxUV(m.geometry);
+      m.castShadow = mat !== "glas"; m.receiveShadow = mat !== "glas";
+    });
+    lib[navn] = o;
+  }
+}
+
+// --- Anlægget ---------------------------------------------------------------
+// CAD-koordinater (mm, Z op, nord = +Y) inde i "verden", som drejer til three.js (Y op, syd = +z)
+const verden = new THREE.Group();
+verden.rotation.x = -Math.PI / 2; verden.scale.setScalar(0.001);
+scene.add(verden);
+const anlaeg = new THREE.Group(), felter = new THREE.Group();
+verden.add(anlaeg, felter);
+
+let celler = new Map();                     // "i,j" -> { tag, rum, tek, rot }
+const noegle = (i, j) => `${i},${j}`;
+const SIDER = [["S", 0, 0, -1], ["Ø", 90, 1, 0], ["N", 180, 0, 1], ["V", 270, -1, 0]];
+const bbox = new THREE.Box3();
+
+function inst(navn, x, y, { vinkel = 0, sy = 1, kat = "ramme", centreret = false, dx = 0 } = {}) {
+  const g = new THREE.Group();
+  const del = lib[navn].clone();
+  if (centreret) { const h = MAAL.cc / 2; g.position.set(x + h, y + h, 0); del.position.set(-h + dx, -h, 0); }
+  else g.position.set(x, y, 0);
+  g.rotation.z = vinkel * Math.PI / 180; g.scale.y = sy;
+  g.add(del); g.userData.kat = kat;
+  anlaeg.add(g);
+  return g;
+}
+
+const lyskilder = [];
+let lysPaa = false;
+function saetLys() {
+  // lyset tændes, når Aftenlys er valgt og solen er lav eller nede
+  const t = parseFloat(document.getElementById("tid").value);
+  const taendt = lysPaa;
+  M.led.emissiveIntensity = taendt ? 3.5 : 0;
+  lyskilder.forEach(l => { l.intensity = taendt ? 18 : 0; });
+}
+function byg() {
+  const CC = MAAL.cc;
+  anlaeg.clear();
+  const punkter = new Set(), tagPunkter = new Set(), kanter = new Map(), skruer = new Set();
+  // dæk (0036): kun bundramme og gulv. Et hjørne får søjle, og en kant rem, hvis et modul med tag støder op
+  const kant = (k, udad, tag) => { if (!kanter.has(k)) kanter.set(k, []); kanter.get(k).push({ udad, tag }); };
+  for (const [k, c] of celler) {
+    const [i, j] = k.split(",").map(Number), tag = c.tag !== "daek";
+    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { punkter.add(`${i + a},${j + b}`); if (tag) tagPunkter.add(`${i + a},${j + b}`); }
+    kant(`x:${i},${j}`, -1, tag); kant(`x:${i},${j + 1}`, 1, tag);      // syd- og nordkant (langs x)
+    kant(`y:${i},${j}`, -1, tag); kant(`y:${i + 1},${j}`, 1, tag);      // vest- og østkant (langs y)
+    for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) skruer.add(`${2 * i + a},${2 * j + b}`);
+  }
+  // remme og bundvanger: sternen vender ud mod den side, der ikke har et modul
+  const retning = (akse, udad) => akse === "x" ? { sy: udad < 0 ? 1 : -1 } : { vinkel: 90, sy: udad > 0 ? 1 : -1 };
+  for (const [k, u] of kanter) {
+    const [akse, rest] = k.split(":"); const [i, j] = rest.split(",").map(Number);
+    const ub = u.length === 1 ? u[0].udad : -1;
+    inst("bundvange", i * CC, j * CC, retning(akse, ub));
+    const ut = u.filter(e => e.tag);                          // remmen vender ud mod den side, der ikke har tag
+    if (ut.length) {
+      const o = retning(akse, ut.length === 1 ? ut[0].udad : -1);
+      inst("rem", i * CC, j * CC, o);
+      // LED-profil på indersiden (0038), på begge sider af en rem mellem to moduler med tag
+      inst("led", i * CC, j * CC, { ...o, kat: "lys" });
+      if (ut.length === 2) inst("led", i * CC, j * CC, { ...o, sy: -(o.sy || 1), kat: "lys" });
+    }
+  }
+  for (const p of punkter) { const [i, j] = p.split(",").map(Number); inst(tagPunkter.has(p) ? "node" : "bundnode", i * CC, j * CC); }
+  for (const p of skruer) { const [a, b] = p.split(",").map(Number); inst("skrue", a * CC / 2, b * CC / 2); }
+
+  let antalSol = 0, lukket = 0, liter = 0, daek = 0;
+  lyskilder.length = 0;
+  for (const [k, c] of celler) {
+    const [i, j] = k.split(",").map(Number); const x0 = i * CC, y0 = j * CC;
+    const rot = c.rot * 90;
+    if (c.tek) {
+      // teknikvæg på bagsiden: gulvet uden yderste række, tomme pladser får fliserne tilbage
+      inst("gulv_tek", x0, y0, { vinkel: rot, centreret: true, kat: "gulv" });
+      [...c.tek].forEach((p, n) => {
+        const dx = -n * MAAL.tek_plads;                  // plads 0 står ved hjørnet, de næste fortsætter langs kanten
+        if (p === "-") inst("gulv_slot", x0, y0, { vinkel: rot, centreret: true, kat: "gulv", dx });
+        else inst(PLADS[p], x0, y0, { vinkel: rot, centreret: true, kat: "tech", dx });
+        if (p === "1") liter += MAAL.kammer1_l; if (p === "2") liter += MAAL.kammer2_l;
+      });
+    } else if (c.rum === "grow") inst("gulv_tek", x0, y0, { vinkel: rot, centreret: true, kat: "gulv" });   // tomatkasserne står på terrassefødder (0031)
+    else inst("gulv", x0, y0, { kat: "gulv" });
+    if (c.tag === "sol") { inst("sol", x0, y0, { kat: "sol" }); antalSol++; }
+    if (c.tag === "lamel") inst("lamel", x0, y0, { kat: "lamel" });
+    if (c.tag === "glas") inst("glastag", x0, y0, { kat: "rum" });
+    if (c.tag === "daek") daek++;
+    else {                                                     // lys fra remmene, vist som ét punktlys pr. modul
+      const lys = new THREE.PointLight(0xffc98a, 0, 8, 2);
+      lys.position.set(x0 + CC / 2, y0 + CC / 2, MAAL.z_top - 400); lys.userData.kat = "lys";
+      anlaeg.add(lys); lyskilder.push(lys);
+    }
+    if (c.rum === "shelter" || c.rum === "sanctuary" || c.rum === "work") { inst(c.rum, x0, y0, { vinkel: rot, centreret: true, kat: "rum" }); lukket++; }
+    if (c.rum === "utility") { inst("utility", x0, y0, { vinkel: rot, centreret: true, kat: "rum" }); lukket += 0.5; }
+    if (c.rum === "grow") {
+      lukket++;
+      inst("hoejbede", x0, y0, { vinkel: rot, centreret: true, kat: "rum" });
+      // glasvæg kun på sider, der ikke grænser op til et andet Grow-modul (orangeri).
+      // Skydedøren sidder i facaden modsat højbedene og drejer med dem.
+      for (const [, v, di, dj] of SIDER) {
+        const n = celler.get(noegle(i + di, j + dj));
+        if (n && n.rum === "grow") continue;
+        inst(v === rot ? "glasvaeg_doer" : "glasvaeg", x0, y0, { vinkel: v, centreret: true, kat: "rum" });
+      }
+    }
+  }
+  bygFelter();
+  if (foto) bygInventar();
+  noegletal({ n: celler.size, antalSol, lukket, skruer: skruer.size, noder: punkter.size, liter, daek });
+  anvendLag();
+  anlaeg.updateMatrixWorld(true);
+  bbox.setFromObject(anlaeg);
+  opdaterSol();
+}
+
+// --- Plus-felter og klik -----------------------------------------------------
+function plusTekstur(aktiv) {
+  const n = 256, c = document.createElement("canvas"); c.width = c.height = n;
+  const g = c.getContext("2d");
+  g.fillStyle = aktiv ? "rgba(154,74,36,0.30)" : "rgba(255,255,255,0.16)"; g.fillRect(0, 0, n, n);
+  g.strokeStyle = aktiv ? "rgba(154,74,36,0.95)" : "rgba(255,255,255,0.85)"; g.lineWidth = 6;
+  g.setLineDash([18, 12]); g.strokeRect(6, 6, n - 12, n - 12); g.setLineDash([]);
+  g.lineWidth = 10; g.beginPath(); g.moveTo(n / 2, n / 2 - 34); g.lineTo(n / 2, n / 2 + 34);
+  g.moveTo(n / 2 - 34, n / 2); g.lineTo(n / 2 + 34, n / 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const plusMat = new THREE.MeshBasicMaterial({ map: plusTekstur(false), transparent: true, depthWrite: false });
+const plusMatAktiv = new THREE.MeshBasicMaterial({ map: plusTekstur(true), transparent: true, depthWrite: false });
+const usynlig = new THREE.MeshBasicMaterial({ visible: false });
+let pickbar = [], hover = null;
+const markering = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+  new THREE.LineBasicMaterial({ color: 0xc8693b }));
+markering.visible = false; verden.add(markering);
+
+const FELT_GEO = {};
+function bygFelter() {
+  const CC = MAAL.cc;
+  felter.clear(); pickbar = []; hover = null; markering.visible = false;
+  if (!FELT_GEO.kasse) {                           // samme geometri til alle felter, laves én gang
+    FELT_GEO.kasse = new THREE.BoxGeometry(CC, CC, MAAL.z_top);
+    FELT_GEO.plus = new THREE.PlaneGeometry(CC - 300, CC - 300);
+  }
+  const tomme = new Set();
+  for (const k of celler.keys()) {
+    const [i, j] = k.split(",").map(Number);
+    const kasse = new THREE.Mesh(FELT_GEO.kasse, usynlig);
+    kasse.position.set(i * CC + CC / 2, j * CC + CC / 2, MAAL.z_top / 2);
+    kasse.userData = { i, j, ny: false }; felter.add(kasse); pickbar.push(kasse);
+    for (const [, , di, dj] of SIDER) if (!celler.has(noegle(i + di, j + dj))) tomme.add(noegle(i + di, j + dj));
+  }
+  if (!document.getElementById("v-felter").checked) return;
+  for (const k of tomme) {
+    const [i, j] = k.split(",").map(Number);
+    const p = new THREE.Mesh(FELT_GEO.plus, plusMat);
+    p.position.set(i * CC + CC / 2, j * CC + CC / 2, 15); p.renderOrder = 2;
+    p.userData = { i, j, ny: true }; felter.add(p); pickbar.push(p);
+  }
+}
+
+const raycaster = new THREE.Raycaster();
+function ramt(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const h = raycaster.intersectObjects(pickbar, false);
+  return h.length ? h[0].object : null;
+}
+function saetHover(o) {
+  if (foto) o = null;
+  if (hover === o) return;
+  if (hover && hover.userData.ny) hover.material = plusMat;
+  hover = o; markering.visible = false;
+  if (o && o.userData.ny) o.material = plusMatAktiv;
+  else if (o) { markering.scale.set(MAAL.cc, MAAL.cc, MAAL.z_top); markering.position.copy(o.position); markering.visible = true; }
+  renderer.domElement.style.cursor = o ? "pointer" : "";
+  tegn();
+}
+let ned = null;
+renderer.domElement.addEventListener("pointerdown", e => { ned = { x: e.clientX, y: e.clientY, t: performance.now() }; if (GRUND.tilstand === "flyt") startFlyt(e); });
+renderer.domElement.addEventListener("pointermove", e => {
+  if (GRUND.traek) { flytKort(e); return; }
+  if (e.pointerType === "mouse" && !e.buttons && MAAL && !GRUND.tilstand && !FOTO.aktiv) saetHover(ramt(e));
+});
+renderer.domElement.addEventListener("pointerleave", () => { if (MAAL) saetHover(null); });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (GRUND.traek) { slutFlyt(); ned = null; return; }
+  if (!ned || !MAAL) return;
+  const flyt = Math.hypot(e.clientX - ned.x, e.clientY - ned.y), tid = performance.now() - ned.t;
+  ned = null;
+  if (flyt > 6 || tid > 600) return;           // det var et træk, ikke et klik
+  if (FOTO.markerer) { fotoKlik(e); return; }
+  if (FOTO.aktiv) return;
+  if (GRUND.tilstand === "maal" || GRUND.tilstand === "skel") { grundKlik(e); return; }
+  const o = ramt(e);
+  if (o) klik(o.userData);
+});
+
+// --- Værktøjer ---------------------------------------------------------------
+let vaerktoej = "sol";
+const historik = [];
+const TAG = ["sol", "lamel", "aaben", "daek"], RUM = ["shelter", "sanctuary", "work", "utility", "grow"];
+const NAVN = { shelter: "Shelter", sanctuary: "Sanctuary", work: "Work Core", utility: "Utility Core", grow: "Grow Core" };
+const VEJLEDNING = {
+  sol: "Klik på et plus-felt for et nyt solmodul, eller på et modul for at give det soltag.",
+  lamel: "Lameller kan tages af. Modulet er åbent og kaster skygge.",
+  aaben: "Åbent tag: kun rammen.",
+  daek: "Dæk uden søjler: gulv på bundramme og jordskruer. Søjler og tag kan købes til senere, bundnoderne står klar.",
+  shelter: "Uopvarmet kabine. Klik igen på samme modul for at fjerne den.",
+  sanctuary: "Isoleret kabine med klima bagerst. Varmepumpens udedel hører til i en teknikvæg i et nabomodul.",
+  work: "Arbejdsrum i samme skal som Sanctuary: klimaskab i hjørnet, skrivebord og reol. Udedelen hører til i en teknikvæg.",
+  utility: "Skur over den bageste halvdel med Tech-Core i hjørnet og lamel-skydedøre. Altid solceller ovenpå. Foran er der overdækket terrasse.",
+  grow: "Glasmodul med tomatkasser langs bagvæggen, væksthusborde og skydedør. To ved siden af hinanden bliver ét orangeri.",
+  tek: "Yderste række mellem to søjler: teknikvæg (Tech-Core, regnvand, udedel) eller plantekasser på terrassefødder. Klik igen på modulet for næste udgave.",
+  drej: "Klik på et modul for at dreje kabine, Grow Core (højbede og dør) eller teknikvæg 90°.",
+  fjern: "Klik på et modul for at fjerne det.",
+};
+
+function siger(tekst) { hint.textContent = tekst; }
+function gemHistorik() {
+  historik.push(JSON.stringify([...celler]));
+  if (historik.length > 50) historik.shift();
+  document.getElementById("fortryd").disabled = false;
+}
+
+function klik({ i, j, ny }) {
+  const k = noegle(i, j);
+  const v = vaerktoej;
+  if (ny) {
+    if (v === "drej" || v === "fjern") { siger("Vælg et modulværktøj for at tilføje et modul her."); return; }
+    gemHistorik();
+    const c = { tag: "sol", rum: null, tek: null, rot: 0 };
+    if (TAG.includes(v)) c.tag = v;
+    if (RUM.includes(v)) { c.rum = v; if (v === "grow") c.tag = "glas"; if (v === "utility") c.tag = "sol"; }
+    if (v === "tek") { c.tag = "lamel"; c.tek = "12t"; }
+    celler.set(k, c);
+    siger("Modul tilføjet. Det deler søjler, remme og jordskruer med naboerne.");
+  } else {
+    const c = celler.get(k);
+    if (v === "fjern") {
+      if (celler.size === 1) { siger("Anlægget skal have mindst ét modul."); return; }
+      gemHistorik(); celler.delete(k); siger("Modul fjernet.");
+    } else if (v === "drej") {
+      if (!c.rum && !c.tek) { siger("Drej flytter kabinens facade, højbedene eller teknikvæggen. Modulet har ingen af dem."); return; }
+      gemHistorik(); c.rot = (c.rot + 1) % 4;
+      siger(c.rum === "shelter" || c.rum === "sanctuary" || c.rum === "work"
+        ? `Facaden vender nu mod ${["syd", "øst", "nord", "vest"][c.rot]}.`
+        : c.rum === "utility" ? `Skuret står nu mod ${["nord", "vest", "syd", "øst"][c.rot]}.`
+        : c.rum === "grow" ? `Døren vender nu mod ${["syd", "øst", "nord", "vest"][c.rot]}.`
+        : `Teknikvæggen står nu mod ${["nord", "vest", "syd", "øst"][c.rot]}.`);
+    } else if (TAG.includes(v)) {
+      if (v === "daek" && c.rum) { siger(`${NAVN[c.rum]} skal have tag. Fjern det først, hvis modulet skal være et dæk.`); return; }
+      gemHistorik(); c.tag = v;
+      siger(v === "daek" ? "Modulet er nu et dæk uden søjler. Søjler og tag kan tilføjes senere."
+        : c.rum === "grow" ? "Grow Core har nu et andet tag end glas. Planterne får mindre lys." : "Taget er skiftet.");
+    } else if (RUM.includes(v)) {
+      gemHistorik();
+      if (c.rum === v) { c.rum = null; if (c.tag === "glas") c.tag = "lamel"; siger(`${NAVN[v]} fjernet. Modulet er åbent igen.`); }
+      else {
+        c.rum = v; c.tek = null;
+        if (v === "grow") c.tag = "glas"; else if (v === "utility" || c.tag === "glas" || c.tag === "daek") c.tag = "sol";
+        siger(v === "grow" ? "Grow Core tilføjet. Læg et Grow Core ved siden af, så bliver det ét orangeri uden glasvæg imellem."
+          : v === "utility" ? "Utility Core tilføjet: skur bagest med Tech-Core, solceller ovenpå. Brug Drej for at vende det."
+          : v === "work" ? "Work Core tilføjet. Læg en teknikvæg med udedel og Tech-Core i et nabomodul."
+          : v === "sanctuary" ? "Sanctuary tilføjet. Klimaet sidder bagerst. Læg en teknikvæg med udedel i et nabomodul."
+          : "Shelter tilføjet. Teknikken skal stå i en teknikvæg i et andet modul.");
+      }
+    } else if (v === "tek") {
+      if (c.rum) { siger(`Teknikvæggen skal stå i et åbent modul, ikke i ${NAVN[c.rum]}.`); return; }
+      gemHistorik();
+      const cyk = c.tag === "daek" ? [null, "pp-", "ppp"] : TEK_CYKLUS;   // på et dæk uden tag kun plantekasser
+      c.tek = cyk[(cyk.indexOf(c.tek) + 1) % cyk.length];
+      siger(c.tek ? TEK_TEKST[c.tek] + " Brug Drej for at flytte den til en anden side." : "Teknikvæggen er fjernet.");
+    }
+  }
+  byg(); gemAdresse();
+}
+
+document.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => {
+  vaerktoej = b.dataset.v;
+  document.querySelectorAll("[data-v]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  siger(VEJLEDNING[vaerktoej]);
+}));
+document.getElementById("fortryd").addEventListener("click", () => {
+  const s = historik.pop(); if (!s) return;
+  celler = new Map(JSON.parse(s));
+  document.getElementById("fortryd").disabled = !historik.length;
+  siger("Fortrudt."); byg(); gemAdresse();
+});
+
+// --- Nøgletal -----------------------------------------------------------------
+const fmt = (x, d = 1) => x.toLocaleString("da-DK", { minimumFractionDigits: d, maximumFractionDigits: d });
+function noegletal({ n, antalSol, lukket, skruer, noder, liter, daek = 0 }) {
+  const a = (MAAL.lys / 1000) ** 2;
+  const [w1, w2] = MAAL.panel_w, p = MAAL.paneler;
+  document.getElementById("t-mod").textContent = String(n);
+  document.getElementById("t-kwp").textContent = antalSol ? `${fmt(antalSol * p * w1 / 1000, 2)}–${fmt(antalSol * p * w2 / 1000, 2)} kWp` : "0 kWp";
+  document.getElementById("t-luk").textContent = `${fmt(lukket * a)} m²`;
+  document.getElementById("t-aab").textContent = `${fmt((n - lukket - daek) * a)} m²` + (daek ? ` + dæk ${fmt(daek * a)} m²` : "");
+  document.getElementById("t-skr").textContent = `${skruer} · ${noder}`;
+  sidsteLukket = lukket * (MAAL.lys / 1000) ** 2;
+  if (typeof tjekGrund === "function") tjekGrund();
+  document.getElementById("t-vand").textContent = liter ? `${fmt(liter / 1000)} m³` : "ingen";
+  const harTeknik = [...celler.values()].some(c => (c.tek && c.tek.includes("t")) || c.rum === "sanctuary" || c.rum === "utility");
+  advarsel.textContent = antalSol && !harTeknik ? "Ingen Tech-Core: strømmen til huset kræver en teknikvæg med Tech-Core eller en Sanctuary." : "";
+}
+
+// --- Adresse og forudindstillinger ---------------------------------------------
+const TAGK = { sol: "s", lamel: "l", aaben: "a", glas: "g", daek: "d" }, RUMK = { shelter: "h", sanctuary: "y", work: "k", utility: "u", grow: "g" };
+const omvendt = o => Object.fromEntries(Object.entries(o).map(([a, b]) => [b, a]));
+function anlaegTekst() {
+  return [...celler].map(([k, c]) => `${k.replace(",", ".")}.${TAGK[c.tag]}${c.rum ? RUMK[c.rum] : "-"}${c.tek ? "w" : "-"}${c.rot}${c.tek || ""}`).join("_");
+}
+function gemAdresse() {
+  const s = anlaegTekst();
+  try { history.replaceState(null, "", `#m=${s}`); } catch (e) { /* fx i en forhåndsvisning */ }
+  gemVisning();
+}
+function gemVisning() {
+  // husk anlæg, sol og kamera i browseren, så det er der igen næste gang (kort og skel: gemGrund)
+  try {
+    localStorage.setItem("gg-konfiguration", JSON.stringify({ anlaeg: anlaegTekst(), sol: { dekl, tid: document.getElementById("tid").value },
+      kamera: { pos: camera.position.toArray(), maal: controls.target.toArray() } }));
+  } catch (e) { /* lageret kan være spærret */ }
+}
+function laesAdresse(kilde = location.hash) {
+  try {
+    const m = /m=([^&]+)/.exec(kilde); if (!m) return null;
+    const T = omvendt(TAGK), R = omvendt(RUMK), ny = new Map();
+    for (const d of m[1].split("_")) {
+      const [i, j, f] = d.split("."); if (!f || f.length < 4 || isNaN(+i) || isNaN(+j)) continue;
+      // "w" + 3 pladser er en teknikvæg. Et gammelt "t" (ét Tech-Core-skab) bliver en teknikvæg med Tech-Core.
+      const tek = f[2] === "w" && /^[t12uophrUV-]{3}$/.test(f.slice(4, 7)) ? f.slice(4, 7) : f[2] === "t" ? "t--" : null;
+      ny.set(noegle(+i, +j), { tag: T[f[0]] || "sol", rum: R[f[1]] || null, tek, rot: (+f[3] || 0) % 4 });
+    }
+    return ny.size ? ny : null;
+  } catch (e) { return null; }
+}
+const mod = (tag, rum = null, tek = null, rot = 0) => ({ tag, rum, tek, rot });
+const PRESETS = {
+  grid01: [["0,0", mod("sol", null, "1t2")], ["1,0", mod("lamel")]],
+  grid65: [["0,0", mod("sol", "sanctuary")], ["1,0", mod("sol", null, "ut1")], ["2,0", mod("sol")], ["2,1", mod("lamel")], ["2,2", mod("lamel")]],
+  orangeri: [["0,0", mod("sol", null, "1t2")], ["1,0", mod("glas", "grow")], ["2,0", mod("glas", "grow")], ["1,-1", mod("lamel")], ["2,-1", mod("lamel")]],
+  et: [["0,0", mod("sol")]],
+};
+const fraPreset = n => new Map(PRESETS[n].map(([k, v]) => [k, { ...v }]));
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+  gemHistorik();
+  celler = fraPreset(b.dataset.preset);
+  siger(""); byg(); gemAdresse(); kamera("over");
+}));
+
+// --- Fotomodus ------------------------------------------------------------------
+// Himmel med sol, miljølys fra himlen, bløde skygger, skygge i hjørner (GTAO), teksturer på
+// Corten, bambus og beklædning, og eksempler på møbler, planter og træer. Kun til billeder.
+let foto = false, eksport = false, composer = null, himmelMesh = null, himmelEnv = null, envScene = null, RBG = null;
+const inventar = new THREE.Group();
+verden.add(inventar);
+const tilfaeldig = (seed = 7) => { let x = seed; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
+
+function boxUV(geo) {
+  // UV ud fra flade-retningen (mm -> m), så teksturerne følger delene uanset form
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    let u, v;
+    if (az >= ax && az >= ay) { u = p.getX(i); v = p.getY(i); }
+    else if (ax >= ay) { u = p.getY(i); v = p.getZ(i); }
+    else { u = p.getX(i); v = p.getZ(i); }
+    uv[2 * i] = u / 1000; uv[2 * i + 1] = v / 1000;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+function laerred(n, mal, gentag = 1) {
+  const c = document.createElement("canvas"); c.width = c.height = n;
+  mal(c.getContext("2d"), n, tilfaeldig(11));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(gentag, gentag); t.anisotropy = 8; return t;
+}
+let TEKSTURER = null;
+function teksturer() {
+  if (TEKSTURER) return TEKSTURER;
+  TEKSTURER = {
+    corten: laerred(512, (g, n, r) => {
+      g.fillStyle = "#5e2d16"; g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 9000; i++) {
+        const v = r(), s = 1 + r() * 6;
+        g.fillStyle = v < 0.4 ? `rgba(140,66,28,${0.05 + 0.08 * r()})` : v < 0.75 ? `rgba(50,22,10,${0.05 + 0.08 * r()})` : `rgba(170,90,42,${0.04 + 0.06 * r()})`;
+        g.beginPath(); g.arc(r() * n, r() * n, s, 0, 7); g.fill();
+      }
+      for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(40,16,6,${0.04 + 0.07 * r()})`; g.fillRect(r() * n, 0, 1 + r() * 3, n); }
+    }, 1),
+    bambus: laerred(512, (g, n, r) => {
+      g.fillStyle = "#b98a58"; g.fillRect(0, 0, n, n);
+      for (let x = 0; x < n; x += 2) {
+        g.fillStyle = `rgba(${105 + r() * 45 | 0},${68 + r() * 32 | 0},${34 + r() * 22 | 0},${0.12 + 0.2 * r()})`;
+        g.fillRect(x, 0, 1 + (r() * 2 | 0), n);
+      }
+      for (let i = 1; i < 5; i++) { g.fillStyle = "rgba(70,44,22,0.22)"; g.fillRect(i * n / 5, 0, 2, n); }
+    }, 1 / 0.6),
+    bekl: laerred(512, (g, n, r) => {
+      g.fillStyle = "#a9794a"; g.fillRect(0, 0, n, n);
+      for (let k = 0; k < 5; k++) {                      // lodrette brædder à 100 mm
+        const x0 = k * n / 5;
+        g.fillStyle = `rgba(${150 + r() * 30 | 0},${100 + r() * 25 | 0},${60 + r() * 20 | 0},0.35)`; g.fillRect(x0, 0, n / 5, n);
+        for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(90,58,30,${0.08 + 0.1 * r()})`; g.fillRect(x0 + r() * n / 5, 0, 1, n); }
+        g.fillStyle = "rgba(40,26,14,0.55)"; g.fillRect(x0, 0, 3, n);
+      }
+    }, 2),
+  };
+  return TEKSTURER;
+}
+const ORIG = {};
+let GRAES = null;
+function graesFoto() {
+  if (GRAES) return GRAES;
+  GRAES = laerred(1024, (g, n, r) => {
+    g.fillStyle = "#4f6b2c"; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 60000; i++) {
+      const v = 60 + r() * 70;
+      g.strokeStyle = `rgba(${v * 0.75 | 0},${v * 1.15 | 0},${v * 0.45 | 0},${0.25 + 0.35 * r()})`;
+      const x = r() * n, y = r() * n, l = 3 + r() * 9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y - l); g.stroke();
+    }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${90 + r() * 40 | 0},${100 + r() * 30 | 0},50,0.12)`; g.beginPath(); g.arc(r() * n, r() * n, 30 + r() * 90, 0, 7); g.fill(); }
+  }, 60);
+  return GRAES;
+}
+function fotoMaterialer(paa) {
+  const t = teksturer();
+  for (const [navn, tex] of [["corten", t.corten], ["bambus", t.bambus], ["kabine", t.bekl], ["techcore", t.bekl]]) {
+    if (!ORIG[navn]) ORIG[navn] = { color: M[navn].color.clone(), map: M[navn].map };
+    M[navn].map = paa ? tex : ORIG[navn].map;
+    M[navn].color.copy(paa ? new THREE.Color(0xffffff) : ORIG[navn].color);
+    M[navn].needsUpdate = true;
+  }
+}
+
+// --- Inventar: møbler, krukker, træer og græs (procedurale eksempler, mm, Z op) ---------
+const IM = {
+  stof: new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.95 }),
+  stof2: new THREE.MeshStandardMaterial({ color: 0x9a9a8c, roughness: 0.95 }),
+  teak: new THREE.MeshStandardMaterial({ color: 0x8a6240, roughness: 0.7 }),
+  taeppe: new THREE.MeshStandardMaterial({ color: 0xbdb6a6, roughness: 1 }),
+  krukke: new THREE.MeshStandardMaterial({ color: 0x3d3b38, roughness: 0.8 }),
+  blad: new THREE.MeshStandardMaterial({ color: 0x3f5e26, roughness: 0.95 }),
+  blad2: new THREE.MeshStandardMaterial({ color: 0x5f7d33, roughness: 0.95 }),
+  blad3: new THREE.MeshStandardMaterial({ color: 0x7a8a3e, roughness: 0.95 }),
+  birk: new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.8 }),
+  skov: new THREE.MeshStandardMaterial({ color: 0x2f4724, roughness: 1 }),
+  eng: new THREE.MeshStandardMaterial({ color: 0x5d7a35, roughness: 1 }),
+  eng2: new THREE.MeshStandardMaterial({ color: 0x8a8f4a, roughness: 1 }),
+  blomst: new THREE.MeshStandardMaterial({ color: 0xe9e2c8, roughness: 0.9 }),
+};
+function kasse(w, d, h, mat, x, y, z, rad = 20) {
+  const geo = RBG ? new RBG(w, d, h, 3, Math.min(rad, w / 2, d / 2, h / 2)) : new THREE.BoxGeometry(w, d, h);
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z + h / 2); m.castShadow = m.receiveShadow = true; return m;
+}
+function cylZ(rt, rb, h, mat, x, y, z, seg = 16) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.rotation.x = Math.PI / 2; m.position.set(x, y, z + h / 2); m.castShadow = m.receiveShadow = true; return m;
+}
+function busk(x, y, z, s, r, mat = IM.blad) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 9; i++) {
+    const v = r(), m = new THREE.Mesh(new THREE.IcosahedronGeometry(s * (0.35 + 0.35 * r()), 2), v < 0.4 ? mat : v < 0.75 ? IM.blad2 : IM.blad3);
+    m.position.set(x + (r() - 0.5) * s * 1.4, y + (r() - 0.5) * s * 1.4, z + s * 0.4 + r() * s * 0.7);
+    m.scale.z = 0.8; m.castShadow = true; g.add(m);
+  }
+  return g;
+}
+function lounge(r) {
+  const g = new THREE.Group();
+  g.add(kasse(2600, 2000, 10, IM.taeppe, 0, 0, 0, 4));
+  g.add(kasse(2200, 850, 360, IM.teak, 0, 450, 0, 15));
+  g.add(kasse(2100, 760, 150, IM.stof, 0, 430, 360, 50));
+  g.add(kasse(2100, 220, 430, IM.stof, 0, 780, 400, 70));
+  for (const sx of [-1, 1]) {
+    const s = new THREE.Group();
+    s.add(kasse(820, 820, 360, IM.teak, 0, 0, 0, 15), kasse(740, 720, 150, IM.stof, 0, -20, 360, 50), kasse(740, 200, 420, IM.stof, 0, 320, 400, 70));
+    s.position.set(sx * 1150, -450, 0); s.rotation.z = sx * 2.2; g.add(s);
+  }
+  g.add(kasse(1000, 600, 380, IM.teak, 0, -250, 0, 10));
+  g.add(cylZ(90, 70, 160, IM.krukke, 200, -250, 380), busk(200, -250, 500, 140, r, IM.blad2));
+  return g;
+}
+function spisebord() {
+  const g = new THREE.Group();
+  g.add(kasse(1800, 900, 40, IM.teak, 0, 0, 700, 8));
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) g.add(kasse(60, 60, 700, IM.teak, sx * 820, sy * 380, 0, 5));
+  for (const sy of [-1, 1]) for (const sx of [-1, 0, 1]) {
+    g.add(kasse(460, 460, 40, IM.teak, sx * 600, sy * 680, 430, 8), kasse(460, 30, 420, IM.teak, sx * 600, sy * 900, 470, 8));
+    for (const lx of [-1, 1]) for (const ly of [-1, 1]) g.add(kasse(35, 35, 430, IM.teak, sx * 600 + lx * 190, sy * 680 + ly * 190, 0, 3));
+  }
+  return g;
+}
+function krukke(x, y, z, s, r) {
+  const g = new THREE.Group();
+  g.add(cylZ(s * 0.5, s * 0.38, s, IM.krukke, x, y, z, 20), busk(x, y, z + s * 0.7, s * 0.55, r));
+  return g;
+}
+function birk(x, y, h, r) {
+  const g = new THREE.Group();
+  g.add(cylZ(45, 120, h * 0.8, IM.birk, x, y, 0, 12));
+  for (let k = 0; k < 4; k++) {                         // grene
+    const a = r() * 6.3, gren = cylZ(18, 30, 1400, IM.birk, 0, 0, 0, 6);
+    gren.rotation.set(Math.PI / 2 + 0.7 * Math.cos(a), 0.7 * Math.sin(a), 0);
+    gren.position.set(x, y, h * (0.4 + 0.1 * k)); g.add(gren);
+  }
+  for (let i = 0; i < 34; i++) {
+    const v = r(), m = new THREE.Mesh(new THREE.IcosahedronGeometry(250 + r() * 420, 2), v < 0.45 ? IM.blad2 : v < 0.8 ? IM.blad3 : IM.blad);
+    const a = r() * 6.3, zz = h * (0.35 + r() * 0.6), d = r() * 1400 * (1.1 - (zz / h - 0.35));
+    m.position.set(x + Math.cos(a) * d, y + Math.sin(a) * d, zz);
+    m.scale.z = 1.2; m.castShadow = true; g.add(m);
+  }
+  return g;
+}
+function frigivInventar() {
+  inventar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  inventar.clear();
+}
+function bygInventar() {
+  frigivInventar();
+  if (!MAAL) return;
+  const CC = MAAL.cc, r = tilfaeldig(3);
+  const RYG = [[0, 1], [-1, 0], [0, -1], [1, 0]];        // rot 0..3: ryggen mod nord, vest, syd, øst
+  const ij = [...celler.keys()].map(k => k.split(",").map(Number));
+  const xs = ij.map(a => a[0]), ys = ij.map(a => a[1]);
+  const x0 = Math.min(...xs) * CC, x1 = (Math.max(...xs) + 1) * CC, y0 = Math.min(...ys) * CC, y1 = (Math.max(...ys) + 1) * CC;
+  // møbler i de åbne moduler: lounge i det første, spisebord i det næste, krukker i hjørnerne
+  let n = 0;
+  for (const [k, c] of celler) {
+    if (c.rum) continue;
+    const [i, j] = k.split(",").map(Number), cx = i * CC + CC / 2, cy = j * CC + CC / 2;
+    const [bx, by] = RYG[c.rot || 0], fremad = c.tek ? 350 : 0;
+    const g = n === 0 ? lounge(r) : n === 1 ? spisebord() : null;
+    if (g) { g.position.set(cx - bx * fremad, cy - by * fremad, MAAL.z_gulv); g.rotation.z = (c.rot || 0) * Math.PI / 2; inventar.add(g); }
+    if (n < 2) for (const side of [-1, 1]) {                 // krukker i de to forreste hjørner
+      const fx = -bx, fy = -by, px = -by, py = bx, a = CC / 2 - 380;
+      inventar.add(krukke(cx + fx * a + side * px * a, cy + fy * a + side * py * a, MAAL.z_gulv, 420 + r() * 200, r));
+    }
+    n++;
+  }
+  // træer, buske og græs rundt om anlægget, og en skovbræmme i horisonten
+  // birke mod nord og vest som baggrund, ikke foran kameraerne (de står mod syd)
+  inventar.add(birk(x1 + 2600, y1 + 2600, 9000, r), birk(x0 - 2800, y1 - CC * 0.4, 8000, r), birk((x0 + x1) / 2, y1 + 4500, 10000, r));
+  for (let i = 0; i < 18; i++) {
+    const a = 0.15 * Math.PI + r() * 0.7 * Math.PI, d = 2000 + r() * 6000;   // buske mod nord
+    const cx = (x0 + x1) / 2 + Math.cos(a) * ((x1 - x0) / 2 + d), cy = (y0 + y1) / 2 + Math.sin(a) * ((y1 - y0) / 2 + d);
+    inventar.add(busk(cx, cy, 0, 350 + r() * 450, r));
+  }
+  const mtx = new THREE.Matrix4();
+  const skovGeo = new THREE.IcosahedronGeometry(1, 2), skov = new THREE.InstancedMesh(skovGeo, IM.skov, 140);
+  for (let i = 0; i < 140; i++) {
+    const a = r() * Math.PI * 2, d = 42000 + r() * 30000, s = 3500 + r() * 4500;
+    mtx.makeScale(s, s, s * 1.4).setPosition((x0 + x1) / 2 + Math.cos(a) * d, (y0 + y1) / 2 + Math.sin(a) * d, s * 0.9);
+    skov.setMatrixAt(i, mtx);
+  }
+  inventar.add(skov);
+}
+
+async function forbered() {
+  const [{ Sky }, { EffectComposer }, { RenderPass }, { GTAOPass }, { OutputPass }, rb] = await Promise.all([
+    import("three/addons/objects/Sky.js"),
+    import("three/addons/postprocessing/EffectComposer.js"),
+    import("three/addons/postprocessing/RenderPass.js"),
+    import("three/addons/postprocessing/GTAOPass.js"),
+    import("three/addons/postprocessing/OutputPass.js"),
+    import("three/addons/geometries/RoundedBoxGeometry.js").catch(() => null),
+  ]);
+  RBG = rb ? rb.RoundedBoxGeometry : null;
+  const ny = () => {
+    const s = new Sky();
+    const u = s.material.uniforms;
+    u.turbidity.value = 7; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
+    return s;
+  };
+  himmelMesh = ny(); himmelMesh.scale.setScalar(380);
+  himmelEnv = ny(); himmelEnv.scale.setScalar(90);
+  envScene = new THREE.Scene(); envScene.add(himmelEnv);
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const w = el.clientWidth, h = el.clientHeight;
+  const ao = new GTAOPass(scene, camera, w, h);
+  ao.blendIntensity = 0.9;
+  ao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 16 });
+  composer.addPass(ao);
+  composer.addPass(new OutputPass());
+}
+let envRT = null, himmelTimer = null;
+function planlaegHimmel() {
+  clearTimeout(himmelTimer);
+  himmelTimer = setTimeout(() => { opdaterHimmel(); tegn(); }, 150);
+}
+function opdaterHimmel() {
+  if (!himmelMesh) return;
+  const retning = sol.position.clone().sub(sol.target.position).normalize();
+  himmelMesh.material.uniforms.sunPosition.value.copy(retning);
+  himmelEnv.material.uniforms.sunPosition.value.copy(retning);
+  himmelMesh.position.copy(camera.position);
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(envScene, 0.02);
+  scene.environment = envRT.texture;
+}
+const STANDARD_MILJOE = scene.environment;
+async function saetFoto(paa) {
+  const knap = document.getElementById("foto");
+  if (paa && !composer) {
+    knap.disabled = true; knap.textContent = "Henter …";
+    try { await forbered(); }
+    catch (e) { console.error(e); knap.disabled = false; knap.textContent = "Fotomodus"; siger("Fotomodus kunne ikke indlæses."); return; }
+    knap.disabled = false; knap.textContent = "Fotomodus";
+  }
+  foto = paa;
+  knap.setAttribute("aria-pressed", String(paa));
+  document.getElementById("gem").hidden = !paa;
+  document.getElementById("foto-hint").hidden = !paa;
+  fotoMaterialer(paa);
+  if (paa) {
+    if (!FOTO.aktiv) { scene.add(himmelMesh); scene.background = null; scene.fog = new THREE.Fog(0xcfd8d6, 60, 160); }
+    renderer.toneMappingExposure = 0.5;
+    if (!ORIG.jord) ORIG.jord = { map: jord.material.map, color: jord.material.color.clone() };
+    jord.material.map = graesFoto(); jord.material.color.set(0xffffff); jord.material.needsUpdate = true;
+    sol.shadow.mapSize.set(4096, 4096); if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; }
+    hemi.intensity = 0.15;
+    felter.visible = false; markering.visible = false; inventar.visible = !FOTO.aktiv;
+    bygInventar();
+  } else {
+    scene.remove(himmelMesh);
+    if (!FOTO.aktiv) { scene.background = himmelBaggrund; scene.fog = new THREE.Fog(0xdfe6df, 40, 110); }
+    scene.environment = STANDARD_MILJOE; renderer.toneMappingExposure = 1;
+    if (ORIG.jord) { jord.material.map = ORIG.jord.map; jord.material.color.copy(ORIG.jord.color); jord.material.needsUpdate = true; }
+    sol.shadow.mapSize.set(2048, 2048); if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; }
+    felter.visible = !FOTO.aktiv; frigivInventar();
+  }
+  if (paa) opdaterHimmel();
+  opdaterSol(); tilpas();
+}
+const himmelBaggrund = scene.background;
+document.getElementById("foto").addEventListener("click", () => saetFoto(!foto));
+document.getElementById("aften").addEventListener("click", () => {
+  lysPaa = !lysPaa;
+  document.getElementById("aften").setAttribute("aria-pressed", String(lysPaa));
+  document.getElementById("tid").value = lysPaa ? "22.25" : "14";
+  siger(lysPaa ? "Aftenlys: LED-profiler under remmene lyser ned på dækket (0038)." : "");
+  opdaterSol();
+});
+document.getElementById("gem").addEventListener("click", () => {
+  // billedet gemmes uden panelets forskydning og i højere opløsning
+  const pr = renderer.getPixelRatio();
+  eksport = true; renderer.setPixelRatio(Math.min(3, Math.max(2, pr * 1.5))); tilpas();
+  if (composer) composer.render();
+  const url = renderer.domElement.toDataURL("image/png");
+  eksport = false; renderer.setPixelRatio(pr); tilpas();
+  gemFil(url);
+});
+async function gemFil(url) {
+  const blob = await (await fetch(url)).blob();
+  const svar = await gemData("garden-grid.png", blob, url);
+  siger(svar);
+  if (svar === "Filen kan ikke gemmes her.") document.getElementById("gem").hidden = true;
+}
+async function gemData(navn, blob, url) {
+  // i claude.ai går filen gennem downloads-tilladelsen, lokalt som et almindeligt link
+  const dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+  if (dl) {
+    try { await dl.save({ filename: navn, data: blob }); return `Gemt som ${navn}.`; }
+    catch (e) {
+      if (e && e.code === "declined") return "Filen blev ikke gemt.";
+      if (e && e.code === "rate_limited") return "Vent et øjeblik, og prøv igen.";
+      return "Filen kan ikke gemmes her.";
+    }
+  }
+  const a = document.createElement("a"); a.href = url || URL.createObjectURL(blob); a.download = navn; a.click();
+  return `Gemt som ${navn}.`;
+}
+
+// --- Konfiguration som fil: anlæg, kort, skel, sol og kamera ------------------------------
+function konfigData() {
+  return { format: "gg-konfiguration-1", gemt: new Date().toISOString(), anlaeg: anlaegTekst(),
+    sol: { dekl, tid: document.getElementById("tid").value },
+    kamera: { pos: camera.position.toArray(), maal: controls.target.toArray() },
+    grund: GRUND.billede ? { billede: GRUND.billede, x: GRUND.x, z: GRUND.z, bredde: GRUND.bredde, vinkel: GRUND.vinkel,
+      skel: GRUND.skel.map(p => [p.x, p.z]), lukket: GRUND.lukket, kilde: GRUND.kilde || "" } : null };
+}
+function anvendKonfig(d, kilde) {
+  const ny = laesAdresse("m=" + (d.anlaeg || ""));
+  if (ny) { celler = ny; byg(); gemAdresse(); }
+  if (d.sol) {
+    dekl = parseFloat(d.sol.dekl) || 23.44; document.getElementById("tid").value = d.sol.tid || "14";
+    document.querySelectorAll("[data-dekl]").forEach(b => b.setAttribute("aria-pressed", String(parseFloat(b.dataset.dekl) === dekl)));
+  }
+  if (d.kamera && d.kamera.pos) { camera.position.fromArray(d.kamera.pos); controls.target.fromArray(d.kamera.maal); controls.update(); }
+  if (d.grund && d.grund.billede)
+    laegKort(d.grund.billede, { x: d.grund.x, z: d.grund.z, bredde: d.grund.bredde, vinkel: d.grund.vinkel || 0,
+      skel: (d.grund.skel || []).map(([x, z]) => ({ x, z })), lukket: !!d.grund.lukket, kilde: d.grund.kilde || "" });
+  opdaterSol();
+  document.getElementById("k-status").textContent = kilde;
+}
+document.getElementById("k-gem").addEventListener("click", async () => {
+  const blob = new Blob([JSON.stringify(konfigData())], { type: "application/json" });
+  const dato = new Date().toISOString().slice(0, 10);
+  document.getElementById("k-status").textContent = await gemData(`garden-grid-${dato}.json`, blob);
+});
+document.getElementById("k-aabn").addEventListener("click", () => document.getElementById("k-fil").click());
+document.getElementById("k-fil").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const d = JSON.parse(rd.result);
+      if (d.format !== "gg-konfiguration-1") throw new Error("ukendt format");
+      gemHistorik(); anvendKonfig(d, `Konfigurationen fra ${f.name} er åbnet.`);
+    } catch (err) { document.getElementById("k-status").textContent = "Filen er ikke en Garden Grid-konfiguration."; }
+  };
+  rd.readAsText(f); e.target.value = "";
+});
+controls.addEventListener("end", () => gemVisning());
+
+// --- Din grund: kortbillede, målestok, skel og afstand til skel (0040) -------------------
+// Billedet ligger kun i browseren. Verden: CAD (x, y) i mm svarer til three.js (x/1000, -y/1000).
+const GRUND = { tilstand: null, kort: null, x: 0, z: 0, bredde: 30, aspekt: 1, vinkel: 0, skel: [], lukket: false, maal: [], traek: null, billede: null };
+const SKEL_AFSTAND = 2.5;                      // m, for moduler over 2,5 m nær skel (0019, skal bekræftes)
+const grundGruppe = new THREE.Group();
+scene.add(grundGruppe);
+const jordPlan = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const skelMat = new THREE.LineBasicMaterial({ color: 0xe8590c }), maalMat = new THREE.LineBasicMaterial({ color: 0x1c7ed6 });
+const prikGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16);
+const skelPrik = new THREE.MeshBasicMaterial({ color: 0xe8590c }), maalPrik = new THREE.MeshBasicMaterial({ color: 0x1c7ed6 });
+let sidsteLukket = 0;
+function jordPunkt(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(jordPlan, p) ? p : null;
+}
+function gStatus(t) { document.getElementById("g-status").textContent = t; }
+function placerKort() {
+  const k = GRUND.kort; if (!k) return;
+  k.position.set(GRUND.x, 0.012, GRUND.z);
+  k.rotation.set(-Math.PI / 2, 0, GRUND.vinkel * Math.PI / 180);
+  k.scale.set(GRUND.bredde, GRUND.bredde * GRUND.aspekt, 1);
+}
+function tegnGrund() {
+  for (const o of [...grundGruppe.children]) { if (o !== GRUND.kort) { grundGruppe.remove(o); if (o.isLine) o.geometry.dispose(); } }
+  const linje = (pkt, mat, luk) => {
+    if (pkt.length < 2) return;
+    const g = new THREE.BufferGeometry().setFromPoints(pkt.map(p => new THREE.Vector3(p.x, 0.03, p.z)));
+    grundGruppe.add(luk ? new THREE.LineLoop(g, mat) : new THREE.Line(g, mat));
+  };
+  const prik = (p, mat) => { const m = new THREE.Mesh(prikGeo, mat); m.position.set(p.x, 0.03, p.z); grundGruppe.add(m); };
+  linje(GRUND.skel, skelMat, GRUND.lukket); GRUND.skel.forEach(p => prik(p, skelPrik));
+  linje(GRUND.maal, maalMat, false); GRUND.maal.forEach(p => prik(p, maalPrik));
+  tegn();
+}
+function gemGrund() {
+  try {
+    localStorage.setItem("gg-grund", JSON.stringify({ billede: GRUND.billede, x: GRUND.x, z: GRUND.z, bredde: GRUND.bredde,
+      aspekt: GRUND.aspekt, vinkel: GRUND.vinkel, skel: GRUND.skel.map(p => [p.x, p.z]), lukket: GRUND.lukket }));
+  } catch (e) { /* billedet kan være for stort til browserens lager; det virker stadig, til siden lukkes */ }
+}
+function aktiverGrund(paa) {
+  document.querySelectorAll("[data-g]").forEach(b => b.disabled = !paa);
+  document.getElementById("g-ryd").disabled = !paa;
+  document.getElementById("g-drej-rk").hidden = !paa;
+}
+function laegKort(dataUrl, gemt) {
+  const img = new Image();
+  img.onload = () => {
+    const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
+    if (GRUND.kort) { GRUND.kort.material.map.dispose(); GRUND.kort.material.dispose(); grundGruppe.remove(GRUND.kort); }
+    GRUND.kort = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false }));
+    GRUND.kort.renderOrder = 1; grundGruppe.add(GRUND.kort);
+    GRUND.billede = dataUrl; GRUND.aspekt = img.height / img.width;
+    if (gemt) Object.assign(GRUND, gemt);
+    else { const c = bbox.getCenter(new THREE.Vector3()); GRUND.x = c.x; GRUND.z = c.z; GRUND.bredde = 30; GRUND.vinkel = 0; }
+    document.getElementById("g-drej").value = String(GRUND.vinkel); document.getElementById("g-drej-tal").textContent = `${GRUND.vinkel}°`;
+    placerKort(); aktiverGrund(true); tegnGrund(); gemGrund();
+    gStatus(gemt ? "Din grund er hentet fra sidste gang." : "Sæt målestokken: klik på to punkter med en kendt afstand, fx skellets længde.");
+    if (!gemt) vaelgGrund("maal");
+  };
+  img.src = dataUrl;
+}
+function vaelgGrund(t) {
+  GRUND.tilstand = GRUND.tilstand === t ? null : t;
+  document.querySelectorAll("[data-g]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.g === GRUND.tilstand)));
+  controls.enabled = GRUND.tilstand !== "flyt";
+  saetHover(null);
+  if (GRUND.tilstand === "maal") { GRUND.maal = []; document.getElementById("g-maal-rk").hidden = true; tegnGrund(); gStatus("Klik på to punkter på kortet med en kendt afstand."); }
+  if (GRUND.tilstand === "flyt") gStatus("Træk i kortet, så huset og skellet passer med anlægget. Drej med skyderen, så nord peger op ad skærmen i Fra oven.");
+  if (GRUND.tilstand === "skel") { GRUND.skel = []; GRUND.lukket = false; tegnGrund(); gStatus("Klik langs skellet. Klik på det første punkt igen for at lukke det."); }
+  if (!GRUND.tilstand) tjekGrund();
+}
+function grundKlik(e) {
+  const p = jordPunkt(e); if (!p) return;
+  if (GRUND.tilstand === "maal") {
+    GRUND.maal.push({ x: p.x, z: p.z }); if (GRUND.maal.length > 2) GRUND.maal = [GRUND.maal[2]];
+    tegnGrund();
+    if (GRUND.maal.length === 2) {
+      const [a, b] = GRUND.maal, l = Math.hypot(b.x - a.x, b.z - a.z);
+      document.getElementById("g-maal-tekst").textContent = `Kortet siger ${fmt(l)} m. Rigtig afstand:`;
+      document.getElementById("g-maal-rk").hidden = false; document.getElementById("g-maal").focus();
+    }
+  } else if (GRUND.tilstand === "skel") {
+    const f = GRUND.skel[0];
+    if (GRUND.skel.length >= 3 && Math.hypot(p.x - f.x, p.z - f.z) < 0.6) {
+      GRUND.lukket = true; GRUND.tilstand = null;
+      document.querySelectorAll("[data-g]").forEach(b => b.setAttribute("aria-pressed", "false"));
+      tegnGrund(); gemGrund(); tjekGrund(); return;
+    }
+    GRUND.skel.push({ x: p.x, z: p.z }); tegnGrund();
+  }
+}
+document.getElementById("g-maal-ok").addEventListener("click", () => {
+  const rigtig = parseFloat(String(document.getElementById("g-maal").value).replace(",", "."));
+  const [a, b] = GRUND.maal; if (!a || !b || !(rigtig > 0)) return;
+  const f = rigtig / Math.hypot(b.x - a.x, b.z - a.z);
+  GRUND.x = a.x + (GRUND.x - a.x) * f; GRUND.z = a.z + (GRUND.z - a.z) * f; GRUND.bredde *= f;
+  GRUND.skel = GRUND.skel.map(p => ({ x: a.x + (p.x - a.x) * f, z: a.z + (p.z - a.z) * f }));
+  GRUND.maal = []; document.getElementById("g-maal-rk").hidden = true;
+  placerKort(); vaelgGrund("flyt"); tegnGrund(); gemGrund();
+  gStatus(`Målestokken er sat (${fmt(rigtig)} m). Flyt og drej kortet på plads, og tegn så skellet.`);
+});
+function startFlyt(e) { const p = jordPunkt(e); if (p && GRUND.kort) GRUND.traek = { p, x: GRUND.x, z: GRUND.z, skel: GRUND.skel.map(q => ({ ...q })) }; }
+function flytKort(e) {
+  const p = jordPunkt(e), t = GRUND.traek; if (!p) return;
+  const dx = p.x - t.p.x, dz = p.z - t.p.z;
+  GRUND.x = t.x + dx; GRUND.z = t.z + dz; GRUND.skel = t.skel.map(q => ({ x: q.x + dx, z: q.z + dz }));
+  placerKort(); tegnGrund();
+}
+function slutFlyt() { GRUND.traek = null; gemGrund(); tjekGrund(); }
+document.getElementById("g-drej").addEventListener("input", e => {
+  const ny = parseFloat(e.target.value), d = (ny - GRUND.vinkel) * Math.PI / 180;
+  // skellet drejer med kortet om kortets midte
+  GRUND.skel = GRUND.skel.map(q => {
+    const x = q.x - GRUND.x, z = q.z - GRUND.z;
+    return { x: GRUND.x + x * Math.cos(d) + z * Math.sin(d), z: GRUND.z - x * Math.sin(d) + z * Math.cos(d) };
+  });
+  GRUND.vinkel = ny; document.getElementById("g-drej-tal").textContent = `${ny}°`;
+  placerKort(); tegnGrund(); gemGrund(); tjekGrund();
+});
+document.getElementById("g-hent").addEventListener("click", () => document.getElementById("g-fil").click());
+document.getElementById("g-fil").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  if (/\.json$/i.test(f.name) || f.type === "application/json") {
+    // grundpakke fra configurator/grundpakke.py: ortofoto i meter med nord opad, ingen kalibrering (0040)
+    rd.onload = () => {
+      try {
+        const g = JSON.parse(rd.result);
+        if (g.format !== "gg-grundpakke-1" || !g.billede) throw new Error("ukendt format");
+        const c = bbox.getCenter(new THREE.Vector3());
+        laegKort(g.billede, { x: c.x, z: c.z, bredde: g.bredde_m, vinkel: 0, skel: [], lukket: false, kilde: g.kilde || "" });
+        setTimeout(() => gStatus(`Kortet er lagt ind i rigtig målestok med nord opad. Flyt det, så anlægget står, hvor det skal, og tegn skellet. ${g.kilde || ""}`), 50);
+      } catch (err) { gStatus("Filen er ikke en grundpakke."); }
+    };
+    rd.readAsText(f);
+  } else { rd.onload = () => laegKort(rd.result, null); rd.readAsDataURL(f); }
+  e.target.value = "";
+});
+document.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => vaelgGrund(b.dataset.g)));
+document.getElementById("g-ryd").addEventListener("click", () => {
+  if (GRUND.kort) { GRUND.kort.material.map.dispose(); GRUND.kort.material.dispose(); GRUND.kort.geometry.dispose(); grundGruppe.remove(GRUND.kort); }
+  Object.assign(GRUND, { tilstand: null, kort: null, skel: [], lukket: false, maal: [], billede: null });
+  try { localStorage.removeItem("gg-grund"); } catch (e) { /* ignorer */ }
+  aktiverGrund(false); controls.enabled = true; tegnGrund();
+  document.querySelectorAll("[data-g]").forEach(b => b.setAttribute("aria-pressed", "false"));
+  gStatus("Grunden er fjernet.");
+});
+function afstandTilStykke(p, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz);
+}
+function iPolygon(p, poly) {
+  let inde = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > p[1]) !== (zj > p[1]) && p[0] < (xj - xi) * (p[1] - zi) / (zj - zi) + xi) inde = !inde;
+  }
+  return inde;
+}
+function tjekGrund() {
+  if (!MAAL || !GRUND.lukket || GRUND.skel.length < 3) return;
+  const CC = MAAL.cc / 1000, poly = GRUND.skel.map(p => [p.x, p.z]);
+  let areal = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) areal += (poly[j][0] + poly[i][0]) * (poly[j][1] - poly[i][1]);
+  areal = Math.abs(areal) / 2;
+  let minTag = Infinity, udenfor = 0, taet = [];
+  for (const [k, c] of celler) {
+    const [i, j] = k.split(",").map(Number);
+    const x0 = i * CC, x1 = (i + 1) * CC, z0 = -(j + 1) * CC, z1 = -j * CC;
+    const hj = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+    if (!hj.every(p => iPolygon(p, poly))) { udenfor++; continue; }
+    let d = Infinity;
+    for (const p of hj) for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) d = Math.min(d, afstandTilStykke(p, poly[b], poly[a]));
+    for (const q of poly) d = Math.min(d, Math.hypot(Math.max(x0 - q[0], 0, q[0] - x1), Math.max(z0 - q[1], 0, q[1] - z1)));
+    if (c.tag !== "daek") { minTag = Math.min(minTag, d); if (d < SKEL_AFSTAND) taet.push(`${k} (${fmt(d)} m)`); }
+  }
+  const linjer = [`Grunden er ca. ${fmt(areal, 0)} m². Garden Grids lukkede areal er ${fmt(sidsteLukket, 1)} m², dvs. ${fmt(100 * sidsteLukket / areal, 1)} % af grunden. Husets areal er ikke regnet med.`];
+  if (udenfor) linjer.push(`${udenfor} modul${udenfor > 1 ? "er" : ""} står helt eller delvis uden for skellet.`);
+  if (taet.length) linjer.push(`For tæt på skel: modul ${taet.join(", ")}. Moduler med tag (2,8 m) skal stå mindst ${fmt(SKEL_AFSTAND)} m fra skel (0019, skal bekræftes).`);
+  else if (isFinite(minTag)) linjer.push(`Alle moduler med tag står mindst ${fmt(minTag)} m fra skel. Kravet er ${fmt(SKEL_AFSTAND)} m (0019, skal bekræftes).`);
+  gStatus(linjer.join(" "));
+}
+async function hentGemtGrund() {
+  try {
+    const g = JSON.parse(localStorage.getItem("gg-grund") || "null");
+    if (g && g.billede) laegKort(g.billede, { x: g.x, z: g.z, bredde: g.bredde, vinkel: g.vinkel,
+      skel: (g.skel || []).map(([x, z]) => ({ x, z })), lukket: !!g.lukket });
+  } catch (e) { /* intet gemt, eller lageret er spærret */ }
+}
+
+// --- Dit foto: anlægget tegnet ind i et foto af haven (0040, trin 3) -----------------------
+// Kunden klikker de fire hjørner, hvor anlægget skal stå. Med anlæggets mål kendes rektanglet på
+// jorden, og kameraet regnes ud fra homografien (brændvidde fra rektanglets rette vinkler).
+const FOTO = { aktiv: false, markerer: false, tex: null, W: 0, H: 0, punkter: [], kamera: null, udsnit: null, skyggeplan: null };
+function fotoStatus(t) { document.getElementById("m-status").textContent = t; }
+function fotoUdsnit(cw, ch) {
+  // fotoet fylder lærredet ("cover"); udsnittet bruges både til baggrund, klik og kamera
+  const W = FOTO.W, H = FOTO.H, ac = cw / ch, ap = W / H;
+  const u = ac > ap ? { visW: W, visH: W / ac } : { visW: H * ac, visH: H };
+  u.offX = (W - u.visW) / 2; u.offY = (H - u.visH) / 2; FOTO.udsnit = u;
+  if (FOTO.tex) {
+    FOTO.tex.repeat.set(u.visW / W, u.visH / H);
+    FOTO.tex.offset.set(u.offX / W, 1 - (u.offY + u.visH) / H);
+  }
+  if (FOTO.kamera) {
+    camera.fov = FOTO.kamera.fov; camera.aspect = W / H;
+    camera.setViewOffset(W, H, u.offX, u.offY, u.visW, u.visH);
+  }
+  tegnPrikker();
+}
+function tilFoto(e) {
+  const r = renderer.domElement.getBoundingClientRect(), u = FOTO.udsnit;
+  return { x: u.offX + (e.clientX - r.left) / r.width * u.visW, y: u.offY + (e.clientY - r.top) / r.height * u.visH };
+}
+function tegnPrikker() {
+  prikLag.innerHTML = "";
+  if (!FOTO.aktiv || !FOTO.udsnit || FOTO.kamera) return;
+  const r = renderer.domElement.getBoundingClientRect(), u = FOTO.udsnit;
+  FOTO.punkter.forEach((p, i) => {
+    const d = document.createElement("span"); d.textContent = String(i + 1);
+    d.style.left = `${r.left + (p.x - u.offX) / u.visW * r.width}px`; d.style.top = `${r.top + (p.y - u.offY) / u.visH * r.height}px`;
+    prikLag.appendChild(d);
+  });
+}
+function loes(A, b) {
+  // Gauss-elimination med pivotering, n × n
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    if (Math.abs(M[c][c]) < 1e-12) return null;
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+function homografi(fra, til) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [X, Y] = fra[i], [x, y] = til[i];
+    A.push([X, Y, 1, 0, 0, 0, -x * X, -x * Y]); b.push(x);
+    A.push([0, 0, 0, X, Y, 1, -y * X, -y * Y]); b.push(y);
+  }
+  const h = loes(A, b); if (!h) return null;
+  return [[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], 1]];
+}
+function loesKamera(punkter, W, H, bredde, dybde) {
+  // jordens rektangel (m) -> fotoets pixel med (0, 0) i midten, y nedad
+  const fra = [[0, 0], [bredde, 0], [bredde, dybde], [0, dybde]];
+  const til = punkter.map(p => [p.x - W / 2, p.y - H / 2]);
+  const Hm = homografi(fra, til); if (!Hm) return null;
+  const k = j => [Hm[0][j], Hm[1][j], Hm[2][j]];
+  const h1 = k(0), h2 = k(1), h3 = k(2);
+  let f2 = -(h1[0] * h2[0] + h1[1] * h2[1]) / (h1[2] * h2[2]);
+  if (!(f2 > 0) || !isFinite(f2)) f2 = ((h1[0] ** 2 + h1[1] ** 2) - (h2[0] ** 2 + h2[1] ** 2)) / (h2[2] ** 2 - h1[2] ** 2);
+  let f = Math.sqrt(f2);
+  if (!(f > 0.3 * Math.max(W, H) && f < 5 * Math.max(W, H))) f = 0.85 * Math.max(W, H);   // ca. 60° som reserve
+  const ki = v => [v[0] / f, v[1] / f, v[2]];
+  const m1 = ki(h1), m2 = ki(h2), m3 = ki(h3);
+  const n = v => Math.hypot(...v), kryds = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let lam = 2 / (n(m1) + n(m2));
+  if (m3[2] * lam < 0) lam = -lam;                      // rektanglet skal ligge foran kameraet
+  let r1 = m1.map(v => v * lam), r2 = m2.map(v => v * lam); const t = m3.map(v => v * lam);
+  const n1 = n(r1); r1 = r1.map(v => v / n1);
+  const d = r1[0] * r2[0] + r1[1] * r2[1] + r1[2] * r2[2]; r2 = r2.map((v, i) => v - d * r1[i]);
+  const n2 = n(r2); r2 = r2.map(v => v / n2);
+  const r3 = kryds(r1, r2);
+  const R = [[r1[0], r2[0], r3[0]], [r1[1], r2[1], r3[1]], [r1[2], r2[2], r3[2]]];   // jord -> kamera
+  const C = [0, 1, 2].map(i => -(R[0][i] * t[0] + R[1][i] * t[1] + R[2][i] * t[2]));  // kameraet i jordens koordinater
+  if (C[2] < 0.2) return { fejl: "under" };
+  const rk = i => [R[i][0], R[i][1], R[i][2]];          // kameraets akser i jordens koordinater
+  return { f, C, hoejre: rk(0), ned: rk(1), frem: rk(2), fov: 2 * Math.atan(H / 2 / f) * 180 / Math.PI };
+}
+function anlaegRekt() {
+  const CC = MAAL.cc / 1000, ij = [...celler.keys()].map(k => k.split(",").map(Number));
+  const x0 = Math.min(...ij.map(a => a[0])) * CC, y0 = Math.min(...ij.map(a => a[1])) * CC;
+  const x1 = (Math.max(...ij.map(a => a[0])) + 1) * CC, y1 = (Math.max(...ij.map(a => a[1])) + 1) * CC;
+  return { x0, y0, bredde: x1 - x0, dybde: y1 - y0 };
+}
+function referenceModul() {
+  // pindene markerer anlæggets forreste venstre modul: laveste række (syd), og i den den vestligste
+  const CC = MAAL.cc / 1000, ij = [...celler.keys()].map(k => k.split(",").map(Number));
+  const jmin = Math.min(...ij.map(a => a[1])), imin = Math.min(...ij.filter(a => a[1] === jmin).map(a => a[0]));
+  const tal = id => parseFloat(String(document.getElementById(id).value).replace(",", ".")) || MAAL.cc / 1000;
+  return { x0: imin * CC, y0: jmin * CC, bredde: tal("m-b"), dybde: tal("m-d") };
+}
+function anvendFotoKamera() {
+  const a = referenceModul();
+  const k = loesKamera(FOTO.punkter, FOTO.W, FOTO.H, a.bredde, a.dybde);
+  if (!k || k.fejl) { fotoStatus("Kameraet kunne ikke regnes ud. Klik pindene igen i rækkefølge rundt: forreste venstre, forreste højre, bageste højre, bageste venstre."); FOTO.punkter = []; tegnPrikker(); return; }
+  // jordens (X, Y, Z op) -> three.js (x, y op, z mod syd); anlæggets hjørne (x0, y0) er rektanglets første punkt
+  const tilT = v => new THREE.Vector3(v[0], v[2], -v[1]);
+  const pos = tilT(k.C).add(new THREE.Vector3(a.x0, 0, -a.y0));
+  const hoejre = tilT(k.hoejre), op = tilT(k.ned).negate(), bag = tilT(k.frem).negate();
+  camera.position.copy(pos);
+  camera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hoejre, op, bag));
+  controls.target.copy(pos).addScaledVector(bag, -10);   // midtpunktet foran kameraet, så intet drejer det
+  camera.near = 0.1; camera.far = 400;
+  FOTO.kamera = { fov: k.fov };
+  FOTO.markerer = false; document.getElementById("m-marker").setAttribute("aria-pressed", "false");
+  tilpas(); camera.updateProjectionMatrix(); tegn();
+  fotoStatus(`Anlægget er tegnet ind ud fra pindenes firkant på ${fmt(a.bredde)} × ${fmt(a.dybde)} m (kameraet ca. ${fmt(k.C[2])} m over jorden). Flyt solen med skyderen, så skyggerne passer med fotoet. Fotomodus giver det bedste billede.`);
+}
+function fotoKlik(e) {
+  FOTO.punkter.push(tilFoto(e)); tegnPrikker();
+  const navne = ["forreste højre", "bageste højre", "bageste venstre"];
+  if (FOTO.punkter.length < 4) fotoStatus(`Klik på pind ${FOTO.punkter.length + 1}: ${navne[FOTO.punkter.length - 1]}.`);
+  else anvendFotoKamera();
+}
+function startFoto(dataUrl) {
+  const img = new Image();
+  img.onload = () => {
+    if (FOTO.tex) FOTO.tex.dispose();
+    FOTO.tex = new THREE.Texture(img); FOTO.tex.colorSpace = THREE.SRGBColorSpace; FOTO.tex.needsUpdate = true;
+    Object.assign(FOTO, { aktiv: true, W: img.naturalWidth, H: img.naturalHeight, punkter: [], kamera: null });
+    scene.background = FOTO.tex; scene.fog = null; jord.visible = false; felter.visible = false; grundGruppe.visible = false; inventar.visible = false;
+    if (!FOTO.skyggeplan) {
+      FOTO.skyggeplan = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.35 }));
+      FOTO.skyggeplan.rotation.x = -Math.PI / 2; FOTO.skyggeplan.receiveShadow = true;
+    }
+    const c = bbox.getCenter(new THREE.Vector3()); FOTO.skyggeplan.position.set(c.x, 0.005, c.z); scene.add(FOTO.skyggeplan);
+    controls.enabled = false; saetHover(null);
+    document.getElementById("m-marker").disabled = false; document.getElementById("m-afslut").disabled = false;
+    FOTO.markerer = true; document.getElementById("m-marker").setAttribute("aria-pressed", "true");
+    tilpas();
+    fotoStatus("Klik på pind 1: forreste venstre. Derefter forreste højre, bageste højre og bageste venstre. Forsiden er anlæggets sydside i konfiguratoren.");
+  };
+  img.src = dataUrl;
+}
+function afslutFoto() {
+  Object.assign(FOTO, { aktiv: false, markerer: false, punkter: [], kamera: null });
+  scene.background = DAG; scene.fog = new THREE.Fog(0xdfe6df, 40, 110);
+  jord.visible = true; felter.visible = !foto; grundGruppe.visible = true; inventar.visible = true;
+  if (FOTO.skyggeplan) scene.remove(FOTO.skyggeplan);
+  controls.enabled = true; prikLag.innerHTML = "";
+  document.getElementById("m-marker").disabled = true; document.getElementById("m-afslut").disabled = true;
+  document.getElementById("m-marker").setAttribute("aria-pressed", "false");
+  camera.fov = 38; tilpas(); kamera("over"); opdaterSol();
+  fotoStatus("Fotoet er lukket.");
+}
+document.getElementById("m-hent").addEventListener("click", () => document.getElementById("m-fil").click());
+document.getElementById("m-fil").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const rd = new FileReader(); rd.onload = () => startFoto(rd.result); rd.readAsDataURL(f); e.target.value = "";
+});
+document.getElementById("m-marker").addEventListener("click", () => {
+  if (!FOTO.aktiv) return;
+  FOTO.markerer = true; FOTO.punkter = []; FOTO.kamera = null;
+  document.getElementById("m-marker").setAttribute("aria-pressed", "true");
+  tilpas(); fotoStatus("Klik hjørne 1: forreste venstre.");
+});
+document.getElementById("m-afslut").addEventListener("click", afslutFoto);
+
+// --- Lag, sol og kamera -----------------------------------------------------------
+function anvendLag() {
+  const vis = {};
+  document.querySelectorAll("[data-kat]").forEach(cb => vis[cb.dataset.kat] = cb.checked);
+  anlaeg.children.forEach(g => { g.visible = vis[g.userData.kat] !== false; });
+}
+let dekl = 23.44;
+function opdaterSol() {
+  const t = parseFloat(document.getElementById("tid").value);
+  const d = dekl * Math.PI / 180, H = (t - 12) * 15 * Math.PI / 180;
+  const alt = Math.asin(Math.sin(LAT) * Math.sin(d) + Math.cos(LAT) * Math.cos(d) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(LAT) - Math.tan(d) * Math.cos(LAT)); // fra syd, mod vest
+  const hh = Math.floor(t), mm = Math.round((t - hh) * 60);
+  document.getElementById("tid-tal").textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  const altG = alt * 180 / Math.PI, azG = az * 180 / Math.PI;
+  const retning = azG > 2 ? "vest for syd" : azG < -2 ? "øst for syd" : "syd";
+  document.getElementById("sol-tal").textContent = altG > 0
+    ? `solhøjde ${altG.toFixed(1)}° · ${Math.abs(azG).toFixed(0)}° ${retning}`
+    : "solen er under horisonten";
+  // syd = +z, vest = -x
+  const r = 50, cosA = Math.cos(Math.max(alt, 0.02));
+  const cc = bbox.isEmpty() ? new THREE.Vector3() : bbox.getCenter(new THREE.Vector3());
+  sol.position.set(cc.x - Math.sin(az) * cosA * r, Math.sin(Math.max(alt, 0.02)) * r, cc.z + Math.cos(az) * cosA * r);
+  sol.target.position.copy(cc);
+  sol.intensity = alt > 0 ? 0.6 + 2.2 * Math.min(1, Math.sin(alt) * 2) : 0.02;
+  hemi.intensity = alt > 0 ? (foto ? 0.15 : 0.45) : 0.06;
+  if (!foto && !FOTO.aktiv) {
+    scene.background = alt > 0 ? DAG : NAT; scene.environment = alt > 0 ? STANDARD_MILJOE : null;
+    if (scene.fog) scene.fog.color.set(alt > 0 ? 0xdfe6df : 0x1c2433);
+  }
+  renderer.toneMappingExposure = foto ? (alt > 0 ? 0.5 : 0.9) : (alt > 0 ? 1 : 1.3);
+  saetLys();
+  const s = bbox.isEmpty() ? 10 : bbox.getSize(new THREE.Vector3()).length() * 0.75;
+  const cam = sol.shadow.camera; cam.left = -s; cam.right = s; cam.top = s; cam.bottom = -s; cam.near = 1; cam.far = 120;
+  cam.updateProjectionMatrix();
+  if (foto) planlaegHimmel();
+  tegn();
+}
+
+function kamera(type) {
+  const c = bbox.getCenter(new THREE.Vector3()), sz = bbox.getSize(new THREE.Vector3());
+  const radius = Math.max(sz.length() / 2, 4);
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const hfov = 2 * Math.atan(Math.tan(fov / 2) * camera.aspect);     // smalle skærme: bredden begrænser
+  const afstand = radius / Math.sin(Math.min(fov, hfov) / 2);
+  let pos, mål = c.clone();
+  if (type === "plan") { pos = new THREE.Vector3(c.x + 0.001, afstand * 1.05, c.z + 0.01); }
+  else if (type === "oeje") {
+    // stående person (1,65 m) ude i haven sydøst for anlægget, kigger ind
+    pos = new THREE.Vector3(bbox.max.x + 2.2, 1.65, bbox.max.z + 3.2);
+    mål = new THREE.Vector3(c.x, 1.3, c.z);
+  } else {
+    const r = new THREE.Vector3(-0.62, 0.55, 0.78).normalize().multiplyScalar(afstand);
+    pos = c.clone().add(r); mål.y = 0.9;
+  }
+  camera.position.copy(pos); controls.target.copy(mål); controls.update(); tegn();
+}
+
+let fuldTimer = null;
+function tegn() {
+  if (renderer.xr.isPresenting) return;            // i AR/VR tegner sessionens egen løkke
+  renderer.render(scene, camera);
+  if (foto && composer) {                          // fotomodus: fuld kvalitet først, når man holder pause
+    clearTimeout(fuldTimer);
+    fuldTimer = setTimeout(() => composer.render(), 300);
+  }
+  const v = new THREE.Vector3(); camera.getWorldDirection(v);
+  const vinkel = Math.atan2(v.x, -v.z) * 180 / Math.PI;
+  document.getElementById("nord").style.transform = `rotate(${-vinkel}deg)`;
+}
+
+function tilpas() {
+  const w = el.clientWidth, h = el.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  // på brede skærme flyttes billedets midte til højre, så panelet ikke dækker modellen
+  // på telefoner ligger panelet nederst, så billedets midte flyttes op
+  const p = w > 820 && !eksport ? 380 : 0, q = w <= 520 && !eksport ? Math.round(h * 0.45) : 0;
+  if (FOTO.aktiv) fotoUdsnit(w, h);
+  else if (p) camera.setViewOffset(w + p, h, 0, 0, w, h);
+  else if (q) camera.setViewOffset(w, h + q, 0, q, w, h);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
+  tegn();
+}
+addEventListener("resize", tilpas);
+controls.addEventListener("change", tegn);
+// i foto-montagen står kameraet fast; OrbitControls må ikke dreje det tilbage mod sit midtpunkt
+(function loop() { requestAnimationFrame(loop); if (controls.enableDamping && !FOTO.kamera) controls.update(); })();
+
+// --- AR og VR i haven (0040) ------------------------------------------------
+// AR: Meta Quest-browseren og Chrome på Android. Anlægget vises i fuld størrelse oven i haven.
+// Peg, tryk for at stille anlæggets midte dér, klem (grip) eller "Drej 15°" for at dreje.
+// Scenen flyttes ikke; i stedet flyttes XR-referencerummet, så sol, skygger og lys passer.
+const XR = { s: null, tilstand: null, base: null, type: null, kilde: null, vinkel: 0, h: null, sidst: null, placeret: false, gemt: null };
+renderer.xr.enabled = true;
+const sigte = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 40).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false }));
+sigte.renderOrder = 10; sigte.visible = false; scene.add(sigte);
+const arSkygge = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.3 }));
+arSkygge.receiveShadow = true;
+const xrStatus = document.getElementById("xr-status"), xrTekst = document.getElementById("xr-tekst");
+
+function xrMidte() { const c = bbox.getCenter(new THREE.Vector3()); c.y = 0; return c; }
+function xrOffset() {
+  // base = T · scene: anlæggets midte havner i punktet h, drejet vinkel om lodret
+  const c = xrMidte(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), XR.vinkel);
+  const t = XR.tilstand === "vr" ? c.clone().add(new THREE.Vector3(0, 0, 6)).negate()
+                                 : XR.h.clone().sub(c.clone().applyQuaternion(q));
+  if (XR.tilstand === "vr") q.identity();
+  XR.T = new THREE.Matrix4().compose(t, q, new THREE.Vector3(1, 1, 1));
+  renderer.xr.setReferenceSpace(XR.base.getOffsetReferenceSpace(
+    new XRRigidTransform({ x: t.x, y: t.y, z: t.z }, { x: q.x, y: q.y, z: q.z, w: q.w })));
+}
+function xrPlacer() {
+  if (XR.tilstand !== "ar" || !XR.sidst) return;
+  XR.h = XR.sidst.clone(); XR.placeret = true; verden.visible = true;
+  xrOffset();
+  const c = xrMidte(); arSkygge.position.set(c.x, 0.002, c.z);
+  xrTekst.textContent = "Gå rundt om og ind i anlægget. Tryk et andet sted for at flytte det.";
+}
+function xrDrej() { XR.vinkel += Math.PI / 12; if (XR.placeret) xrOffset(); }
+
+function xrRamme(t, frame) {
+  if (frame && XR.tilstand === "ar") {
+    let p = null;
+    if (XR.kilde) {
+      const r = frame.getHitTestResults(XR.kilde);
+      const pose = r.length ? r[0].getPose(XR.base) : null;
+      if (pose) p = new THREE.Vector3(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
+    }
+    if (!p && XR.type === "local-floor") {            // ingen hit-test (fx udendørs på Quest): gulvplanet y = 0
+      const vp = frame.getViewerPose(XR.base);
+      if (vp) {
+        const m = new THREE.Matrix4().fromArray(vp.transform.matrix);
+        const o = new THREE.Vector3().setFromMatrixPosition(m), d = new THREE.Vector3(0, 0, -1).transformDirection(m);
+        if (d.y < -0.08) p = o.addScaledVector(d, -o.y / d.y);
+      }
+    }
+    XR.sidst = p;
+    sigte.visible = !!p;
+    if (p) sigte.position.copy(p).applyMatrix4(XR.placeret ? XR.T.clone().invert() : new THREE.Matrix4());
+  }
+  renderer.render(scene, camera);
+}
+
+async function startXR(tilstand) {
+  if (XR.s) return;
+  const ar = tilstand === "ar";
+  const valg = ar ? { optionalFeatures: ["local-floor", "hit-test", "dom-overlay"], domOverlay: { root: document.getElementById("xr-overlay") } }
+                  : { optionalFeatures: ["local-floor"] };
+  let s;
+  try { s = await navigator.xr.requestSession(ar ? "immersive-ar" : "immersive-vr", valg); }
+  catch (e) { xrStatus.textContent = "Browseren afviste AR/VR: " + e.message; return; }
+  XR.s = s; XR.tilstand = tilstand; XR.placeret = false; XR.vinkel = 0; XR.sidst = null;
+  XR.type = "local-floor";
+  try { await s.requestReferenceSpace("local-floor"); } catch (e) { XR.type = "local"; }
+  // gem visningen og vis kun anlægget (AR) eller anlægget på græs (VR)
+  XR.gemt = { bg: scene.background, fog: scene.fog, jord: jord.visible, felter: felter.visible, grund: grundGruppe.visible,
+              inv: inventar.visible, himmel: himmelMesh ? himmelMesh.visible : null, prik: prikLag.style.display };
+  felter.visible = false; grundGruppe.visible = false; prikLag.style.display = "none";
+  if (ar) {
+    jord.visible = false; inventar.visible = false; if (himmelMesh) himmelMesh.visible = false;
+    scene.fog = null; verden.visible = false; scene.add(arSkygge);
+    document.getElementById("xr-overlay").hidden = false;
+    xrTekst.textContent = "Peg på græsset og tryk for at stille anlæggets midte dér.";
+  }
+  renderer.xr.setReferenceSpaceType(XR.type);
+  await renderer.xr.setSession(s);
+  XR.base = renderer.xr.getReferenceSpace();
+  if (ar) {
+    try { const viewer = await s.requestReferenceSpace("viewer"); XR.kilde = await s.requestHitTestSource({ space: viewer }); }
+    catch (e) { XR.kilde = null; }
+  } else xrOffset();
+  s.addEventListener("select", xrPlacer);
+  s.addEventListener("squeeze", xrDrej);
+  s.addEventListener("end", slutXR);
+  renderer.setAnimationLoop(xrRamme);
+}
+function slutXR() {
+  renderer.setAnimationLoop(null);
+  if (XR.kilde) { try { XR.kilde.cancel(); } catch (e) { } }
+  const g = XR.gemt;
+  scene.background = g.bg; scene.fog = g.fog; jord.visible = g.jord; felter.visible = g.felter; grundGruppe.visible = g.grund;
+  inventar.visible = g.inv; if (himmelMesh && g.himmel !== null) himmelMesh.visible = g.himmel; prikLag.style.display = g.prik;
+  verden.visible = true; sigte.visible = false; scene.remove(arSkygge);
+  document.getElementById("xr-overlay").hidden = true;
+  Object.assign(XR, { s: null, tilstand: null, base: null, kilde: null, h: null, sidst: null, placeret: false });
+  tilpas();
+}
+document.getElementById("xr-ar").addEventListener("click", () => startXR("ar"));
+document.getElementById("xr-vr").addEventListener("click", () => startXR("vr"));
+document.getElementById("xr-drej").addEventListener("click", xrDrej);
+document.getElementById("xr-slut").addEventListener("click", () => XR.s && XR.s.end());
+// tryk på knapperne i AR må ikke også flytte anlægget
+document.getElementById("xr-overlay").addEventListener("beforexrselect", e => e.preventDefault());
+(async function tjekXR() {
+  const iRamme = window.self !== window.top;
+  const ramme = iRamme ? " Inde i Claude kan browseren spærre for AR. Åbn så siden direkte i browseren." : "";
+  if (!navigator.xr) {
+    xrStatus.textContent = "Denne browser kan ikke vise AR. Brug browseren på en Meta Quest eller Chrome på en Android-telefon. iPhone har ikke WebXR." + ramme;
+    return;
+  }
+  let ar = false, vr = false;
+  try { ar = await navigator.xr.isSessionSupported("immersive-ar"); } catch (e) { }
+  try { vr = await navigator.xr.isSessionSupported("immersive-vr"); } catch (e) { }
+  document.getElementById("xr-ar").hidden = !ar;
+  document.getElementById("xr-vr").hidden = !vr;
+  xrStatus.textContent = ar ? "Stå i haven, tryk på knappen, peg på græsset og tryk. Anlægget står i fuld størrelse, og du kan gå rundt i det. Klem for at dreje 15°."
+    : vr ? "AR er ikke muligt her, men du kan gå rundt i anlægget i VR."
+    : "Browseren har WebXR, men ikke AR eller VR på denne enhed." + ramme;
+})();
+
+function vaelg(gruppe, knap) {
+  document.querySelectorAll(gruppe + " button").forEach(b => b.setAttribute("aria-pressed", String(b === knap)));
+}
+document.querySelectorAll("[data-dekl]").forEach(b => b.addEventListener("click", () => {
+  vaelg('[aria-labelledby="lbl-sol"]', b); dekl = parseFloat(b.dataset.dekl); opdaterSol(); gemVisning();
+}));
+document.getElementById("tid").addEventListener("input", opdaterSol);
+document.getElementById("tid").addEventListener("change", gemVisning);
+document.querySelectorAll("[data-kat]").forEach(cb => cb.addEventListener("change", () => { anvendLag(); tegn(); }));
+document.getElementById("v-felter").addEventListener("change", () => { if (MAAL) { bygFelter(); tegn(); } });
+document.querySelectorAll("[data-kam]").forEach(b => b.addEventListener("click", () => kamera(b.dataset.kam)));
+
+tilpas();
+try {
+  await hentDele();
+  window.GG.trin = "bygger anlægget";
+  let gemt = null;
+  try { gemt = JSON.parse(localStorage.getItem("gg-konfiguration") || "null"); } catch (e) { gemt = null; }
+  celler = laesAdresse() || (gemt && laesAdresse("m=" + gemt.anlaeg)) || fraPreset("grid01");
+  byg();
+  const k = /k=(over|oeje|plan)/.exec(location.hash);
+  kamera(k ? k[1] : "over");
+  if (gemt && !/m=/.test(location.hash)) anvendKonfig({ sol: gemt.sol, kamera: gemt.kamera }, "Din sidste konfiguration er hentet fra browseren.");
+  if (/foto=1/.test(location.hash)) await saetFoto(true);
+  if (/aften=1/.test(location.hash)) document.getElementById("aften").click();
+  hentGemtGrund();
+  window.GG.klar = true;
+  status.hidden = true;
+  siger("Klik på et plus-felt for at tilføje et modul.");
+} catch (e) {
+  status.textContent = "Delene kunne ikke indlæses (" + window.GG.trin + "): " + e.message;
+  window.GG.klar = true;
+  console.error(e);
+}
+</script>
+</body></html>
