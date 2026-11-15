@@ -215,6 +215,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--body); overfl
     <div class="knapper" role="group" aria-labelledby="lbl-xr">
       <button id="xr-ar" hidden>Stil anlægget i haven (AR)</button>
       <button id="xr-vr" hidden>Gå rundt i VR</button>
+      <button id="xr-ios" hidden>Vis i AR (iPhone)</button>
     </div>
     <div class="hint" id="xr-status" role="status" aria-live="polite">Tjekker om browseren kan vise AR …</div>
   </div>
@@ -282,6 +283,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { USDZExporter } from "three/addons/exporters/USDZExporter.js";
 window.GG.trin = "3D-koden er startet";
 
 const LAT = 56 * Math.PI / 180;
@@ -1682,9 +1684,53 @@ document.getElementById("xr-drej").addEventListener("click", xrDrej);
 document.getElementById("xr-slut").addEventListener("click", () => XR.s && XR.s.end());
 // tryk på knapperne i AR må ikke også flytte anlægget
 document.getElementById("xr-overlay").addEventListener("beforexrselect", e => e.preventDefault());
+// iPhone og iPad: ingen WebXR, men Quick Look viser en USDZ-fil i AR. Filen laves her af det viste anlæg.
+async function lavUSDZ() {
+  anlaeg.updateMatrixWorld(true);
+  const c = xrMidte(), flyt = new THREE.Matrix4().makeTranslation(-c.x, 0, -c.z);
+  const rod = new THREE.Group(), mats = new Map();
+  const enkel = m => {                        // kun farve, ruhed og metal; ingen fototeksturer
+    if (!mats.has(m.uuid)) mats.set(m.uuid, new THREE.MeshStandardMaterial({ color: m.color, roughness: m.roughness ?? 0.8,
+      metalness: m.metalness ?? 0, transparent: m.transparent, opacity: m.opacity, side: m.side }));
+    return mats.get(m.uuid);
+  };
+  anlaeg.traverseVisible(o => {
+    if (!o.isMesh) return;
+    const mw = flyt.clone().multiply(o.matrixWorld);
+    let geo = o.geometry;
+    if (mw.determinant() < 0) {                // spejlede dele: bag spejlingen ind og vend trekanterne
+      geo = geo.clone().applyMatrix4(mw); mw.identity();
+      const idx = geo.index;
+      if (idx) for (let i = 0; i < idx.count; i += 3) { const b = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, b); }
+      geo.computeVertexNormals();
+    }
+    const m = new THREE.Mesh(geo, enkel(Array.isArray(o.material) ? o.material[0] : o.material));
+    m.matrixAutoUpdate = false; m.matrix.copy(mw); rod.add(m);
+  });
+  rod.updateMatrixWorld(true);
+  return new USDZExporter().parse(rod, { quickLookCompatible: true });
+}
+window.GG.lavUSDZ = lavUSDZ;
+document.getElementById("xr-ios").addEventListener("click", async () => {
+  const k = document.getElementById("xr-ios"); k.disabled = true; xrStatus.textContent = "Laver 3D-fil til Quick Look …";
+  try {
+    const data = await lavUSDZ();
+    const a = document.createElement("a"); a.rel = "ar";
+    a.href = URL.createObjectURL(new Blob([data], { type: "model/vnd.usdz+zip" })) + "#allowsContentScaling=0";
+    a.appendChild(document.createElement("img")); document.body.appendChild(a); a.click(); a.remove();
+    xrStatus.textContent = `Quick Look åbner (${(data.length / 1e6).toFixed(1)} MB). Peg på græsset. Størrelsen er låst til 1:1. Ændrer du anlægget, så tryk igen.`;
+  } catch (e) { xrStatus.textContent = "3D-filen kunne ikke laves: " + e.message; }
+  k.disabled = false;
+});
 (async function tjekXR() {
   const iRamme = window.self !== window.top;
   const ramme = iRamme ? " Inde i Claude kan browseren spærre for AR. Åbn så siden direkte i browseren." : "";
+  const quickLook = document.createElement("a").relList?.supports?.("ar");
+  if (quickLook) {
+    document.getElementById("xr-ios").hidden = false;
+    xrStatus.textContent = "Tryk Vis i AR, og peg på græsset. Anlægget står i fuld størrelse, og du kan gå rundt om det. Drej det med to fingre.";
+    return;
+  }
   if (!navigator.xr) {
     xrStatus.textContent = "Denne browser kan ikke vise AR. Brug browseren på en Meta Quest eller Chrome på en Android-telefon. iPhone har ikke WebXR." + ramme;
     return;
