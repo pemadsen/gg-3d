@@ -87,7 +87,9 @@ TRIN = [
 ]
 SLUT = 72.5
 AFTEN = (64.5, SLUT)        # solen går fra eftermiddag til aften
-SOL_FRA, SOL_TIL = 15.0, 20.0
+SOL_FRA, SOL_TIL = 15.0, 19.25
+KORT_TID = 63.5             # storyboardets kort: det store anlæg i dagslys
+KORT_OMRAADE = (-6.0, -3.0, 17.5, 13.5)
 
 TEKSTER = [
     (4.6, 10.6, "Start med ét modul"),
@@ -586,12 +588,19 @@ def aften(sc):
         d = Vector((math.sin(az) * math.cos(alt), math.cos(az) * math.cos(alt), math.sin(alt)))
         sol.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
         sol.keyframe_insert("rotation_euler", frame=f)
-        sol.data.energy = 5.0 * (0.35 + 0.65 * min(1.0, math.sin(alt) / math.sin(math.radians(25))))
+        sol.data.energy = 5.0 * (0.55 + 0.45 * min(1.0, math.sin(alt) / math.sin(math.radians(25))))
         sol.data.color = (1.0, 0.93 - 0.25 * u, 0.84 - 0.45 * u)
         sol.data.keyframe_insert("energy", frame=f)
         sol.data.keyframe_insert("color", frame=f)
-        vs.exposure = 1.1 * u
+        vs.exposure = 1.3 * u
         vs.keyframe_insert("exposure", frame=f)
+    # lamper og lys i kabinerne skrues op, når det bliver aften (gælder alle instanser af møbelsættene)
+    for ld in {o.data for o in bpy.data.objects if o.type == "LIGHT" and o.data.type == "POINT"}:
+        e = ld.energy
+        ld.keyframe_insert("energy", frame=f_af(t0))
+        ld.energy = e * 3.0
+        ld.keyframe_insert("energy", frame=f_af(t1))
+        ld.energy = e
 
 
 # --- Samlet ---------------------------------------------------------------------------------

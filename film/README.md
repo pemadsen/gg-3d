@@ -66,6 +66,14 @@ blender -b -P film/render_film.py -- --scene byg_scene --kvalitet fuld
 Billederne gemmes i `film/render_byggefilm_fuld/` og filmen som `film/byggefilm_fuld.mp4`.
 Uden tekster: tilføj `--uden-tekst`. Trin, tekster, kamera og scener står øverst i `byg_scene.py`.
 
+Storyboard til byggefilmen (menu 8 i `render_film_windows.bat`):
+
+```bash
+blender -b -P film/storyboard.py -- --scene byg_scene
+```
+
+… gemmes som `film/storyboard_byggefilm/storyboard.html`.
+
 ## Storyboard
 
 Før en ny film renderes, kan du få et storyboard: ét billede pr. scene med tid og beskrivelse, en

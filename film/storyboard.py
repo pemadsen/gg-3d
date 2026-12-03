@@ -193,10 +193,14 @@ def main():
         })
 
     print("Kort set oppefra")
-    sc.frame_set(sc.frame_end)
+    # i dagslys (KORT_TID i scene-modulet), og stort nok til både ruten, det kameraet kigger på og anlægget
+    sc.frame_set(1 + round(getattr(scene_modul, "KORT_TID", (sc.frame_end - 1) / fps) * fps))
+    punkter = rute + [pn["kam"] for pn in paneler] + [pn["maal"] for pn in paneler]
+    omr = getattr(scene_modul, "KORT_OMRAADE", None)
+    if omr:
+        punkter += [[omr[0] + 4, omr[1] + 4], [omr[2] - 4, omr[3] - 4]]
     kort_jpg = os.path.join(ud, "kort.jpg")
-    x0, y0, x1, y1, wpx, hpx = render_kort(sc, rute + [pn["kam"] for pn in paneler], kort_jpg,
-                                           int(RF.arg(a, "--kort-bredde", 1200)))
+    x0, y0, x1, y1, wpx, hpx = render_kort(sc, punkter, kort_jpg, int(RF.arg(a, "--kort-bredde", 1200)))
     data = {
         "titel": getattr(kam, "TITEL", "Film"),
         "laengde": round((sc.frame_end - 1) / fps, 2),
