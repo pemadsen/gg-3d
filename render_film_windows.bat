@@ -30,9 +30,13 @@ echo   Byggefilmen (start småt, byg videre):
 echo   7  Hele filmen i 1080p med tekster
 echo   8  Storyboard
 echo.
+echo   Liv i haven (test):
+echo   L  Vind, sommerfugle og humlebier: 8 sek. af Grid 65-filmen i 1080p (ca. 15-20 min)
+echo.
 echo   9  Afslut
 echo.
-choice /c 123456789 /n /m "  Tast 1-9: "
+choice /c 123456789L /n /m "  Tast 1-9 eller L: "
+if errorlevel 10 goto liv_test
 if errorlevel 9 goto :eof
 if errorlevel 8 goto byg_storyboard
 if errorlevel 7 goto byg_fuld
@@ -75,6 +79,10 @@ goto faerdig
 :byg_storyboard
 "%BLENDER%" -b -P film\storyboard.py -- --scene byg_scene
 if exist "film\storyboard_byggefilm\storyboard.html" start "" "film\storyboard_byggefilm\storyboard.html"
+goto faerdig
+
+:liv_test
+"%BLENDER%" -b -P film\render_film.py -- --liv --kvalitet fuld --fra 1326 --til 1526 --ud film\render_liv_test_fuld --mp4 film\liv_test_fuld.mp4
 goto faerdig
 
 :faerdig

@@ -19,6 +19,7 @@ konfiguratoren (`byg()` i `index.html`): Grid 65 plus en Grow Core i den indre v
 | `gg_kamera.py` | Kamerastien (gåtur + drone) med skridt, eksponering og brændvidde |
 | `render_film.py` | Renderer filmen på GPU og samler den til MP4 |
 | `byg_scene.py` | Byggefilmen: trin for trin fra ét modul til et stort anlæg, med byggesæt-animation |
+| `gg_liv.py` | Vind i græs og planter, sommerfugle og humlebier (`--liv`) |
 | `storyboard.py` | Laver et storyboard: billede pr. scene, tidslinje og kort med kameraets rute |
 | `storyboard_skabelon.html` | Siden, storyboardet fyldes ind i |
 
@@ -78,6 +79,21 @@ blender -b -P film/storyboard.py -- --scene byg_scene
 ```
 
 … gemmes som `film/storyboard_byggefilm/storyboard.html`.
+
+## Liv i haven: vind, sommerfugle og humlebier (test)
+
+`gg_liv.py` lægger vind på græsplænen, træerne, buskene, staudebedene, lavendlen og prydgræsserne
+(ikke planterne inde i Grow Core og Sanctuary). Den sætter også sommerfugle (kålsommerfugl, takvinge
+og citronsommerfugl) og humlebier ved staudebedet mod øst. Vinden er en sum af sinusbølger, så
+insekter, der sidder på en blomst, følger blomsten, når den svajer. Slå det til med `--liv`:
+
+```bash
+blender -b -P film/render_film.py -- --liv --kvalitet fuld --fra 1326 --til 1526 --ud film/render_liv_test_fuld --mp4 film/liv_test_fuld.mp4
+```
+
+På Windows: vælg **L** i `render_film_windows.bat`. Det er 8 sekunder af Grid 65-filmen (0:53–1:01),
+hvor kameraet går ud på dækkanten og letter over staudebedet. Insekterne bliver kun sat ind i
+det tidsrum, der renderes.
 
 ## Storyboard
 

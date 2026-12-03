@@ -253,6 +253,9 @@ def main():
         sc.render.use_placeholder = True         # reserver billedet, så flere maskiner kan dele arbejdet
         sc.frame_start = int(arg(a, "--fra", sc.frame_start))
         sc.frame_end = int(arg(a, "--til", sc.frame_end))
+        if "--liv" in a:                         # vind, sommerfugle og humlebier (gg_liv.py)
+            import gg_liv
+            gg_liv.tilfoej_liv(sc)
         print(f"Renderer billede {sc.frame_start}-{sc.frame_end} i {rx}x{ry} med {sc.cycles.samples} samples til {mappe}")
         bpy.ops.render.render(animation=True)
     saml_video_ffmpeg_eller_blender(mappe, mp4, tekster=tekster)
