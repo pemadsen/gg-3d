@@ -21,7 +21,12 @@ konfiguratoren (`byg()` i `index.html`): Grid 65 plus en Grow Core i den indre v
 
 ## Render filmen på din PC (anbefalet: NVIDIA-grafikkort)
 
-Kræver Blender 4.2 eller nyere (testet med 5.0). Åbn en terminal i repo-mappen:
+Kræver Blender 4.2 eller nyere (testet med 5.0).
+
+**Nemmest på Windows:** dobbeltklik på `render_film_windows.bat` i gg-3d-mappen og vælg i menuen
+(prøve, 1080p, 1440p eller 4K). Den finder selv Blender.
+
+Eller åbn en terminal i repo-mappen:
 
 ```bash
 blender -b -P film/render_film.py -- --kvalitet fuld
