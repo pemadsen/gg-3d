@@ -18,6 +18,7 @@ konfiguratoren (`byg()` i `index.html`): Grid 65 plus en Grow Core i den indre v
 | `gg_indretning.py` | Huset, haven, Sanctuary, lounge, spiseplads, lamelmoduler og Grow Core |
 | `gg_kamera.py` | Kamerastien (gåtur + drone) med skridt, eksponering og brændvidde |
 | `render_film.py` | Renderer filmen på GPU og samler den til MP4 |
+| `byg_scene.py` | Byggefilmen: trin for trin fra ét modul til et stort anlæg, med byggesæt-animation |
 | `storyboard.py` | Laver et storyboard: billede pr. scene, tidslinje og kort med kameraets rute |
 | `storyboard_skabelon.html` | Siden, storyboardet fyldes ind i |
 
@@ -50,6 +51,20 @@ Finder det intet grafikkort, stopper det med en forklaring i stedet for at rende
 
 På Windows ligger Blender typisk i `C:\Program Files\Blender Foundation\Blender 5.0\blender.exe`;
 brug den fulde sti i stedet for `blender`.
+
+## Byggefilmen: "Start småt, byg videre"
+
+En anden film (ca. 72 sekunder), hvor Garden Grid vokser fra ét modul til et stort anlæg med alle
+modultyper og bliver lavet om undervejs (en lang række, en U om en gårdhave). Delene samler sig som et
+byggesæt: skruer, bundramme, gulv, søjler, remme, tag, kabiner og til sidst møbler og planter. Korte
+tekster lægges på, når filmen samles, og den slutter i aftenlys.
+
+```bash
+blender -b -P film/render_film.py -- --scene byg_scene --kvalitet fuld
+```
+
+Billederne gemmes i `film/render_byggefilm_fuld/` og filmen som `film/byggefilm_fuld.mp4`.
+Uden tekster: tilføj `--uden-tekst`. Trin, tekster, kamera og scener står øverst i `byg_scene.py`.
 
 ## Storyboard
 

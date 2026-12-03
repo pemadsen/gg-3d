@@ -6,11 +6,12 @@ Brug (fra mappen med repoet):
     blender -b -P film/storyboard.py -- --blend film/gg65.blend          (brug en gemt scene)
     blender -b -P film/storyboard.py -- --fra-mappe film/render_preview  (brug billeder fra en render)
     blender -b -P film/storyboard.py -- --opl 1280x720 --spp 32          (skarpere skitser)
+    blender -b -P film/storyboard.py -- --scene byg_scene                (en anden film, fx byggefilmen)
 
 Resultatet er én selvstændig side, film/storyboard/storyboard.html, som kan åbnes i en browser,
 sendes videre eller lægges på nettet. Billederne ligger også som JPG i samme mappe.
 
-Scenerne står i SCENER i kamera-modulet (standard gg_kamera.py):
+Scenerne står i SCENER i scene-modulet eller kamera-modulet (standard gg_kamera.py):
     (start-sekund, slut-sekund, titel, beskrivelse[, sekund for billedet])
 Har modulet ingen SCENER, laves et billede pr. nøglepunkt i STI.
 """
@@ -33,13 +34,12 @@ import render_film as RF  # noqa: E402  (argv, arg, brug_gpu, png_ok)
 OJE = 1.62
 
 
-def scene_klar(a):
+def scene_klar(a, scene_modul):
     blend = RF.arg(a, "--blend")
     if blend:
         bpy.ops.wm.open_mainfile(filepath=os.path.abspath(blend))
     else:
-        import gg65_scene
-        gg65_scene.main()
+        scene_modul.main()
     return bpy.context.scene
 
 
@@ -149,14 +149,17 @@ def data_uri(sti):
 
 def main():
     a = RF.argv()
-    kam = importlib.import_module(RF.arg(a, "--kamera", "gg_kamera"))
-    ud = os.path.abspath(RF.arg(a, "--ud", os.path.join(HER, "storyboard")))
+    scene_navn = RF.arg(a, "--scene", "gg65_scene")
+    scene_modul = importlib.import_module(scene_navn)
+    kam = importlib.import_module(RF.arg(a, "--kamera", scene_navn if hasattr(scene_modul, "SCENER") else "gg_kamera"))
+    film = getattr(scene_modul, "FILMNAVN", None)
+    ud = os.path.abspath(RF.arg(a, "--ud", os.path.join(HER, f"storyboard_{film}" if film else "storyboard")))
     os.makedirs(ud, exist_ok=True)
     opl = tuple(int(v) for v in RF.arg(a, "--opl", "960x540").lower().split("x"))
     spp = int(RF.arg(a, "--spp", 24))
     fra_mappe = RF.arg(a, "--fra-mappe")
 
-    sc = scene_klar(a)
+    sc = scene_klar(a, scene_modul)
     print("Render-enhed:", RF.brug_gpu(sc))
     fps = sc.render.fps / sc.render.fps_base
     cam, maal = kamera_maal(sc)

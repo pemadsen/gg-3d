@@ -15,19 +15,27 @@ if not exist "film\render_film.py" goto forkert_mappe
 :menu
 cls
 echo.
-echo   GARDEN GRID 65 - FILM
+echo   GARDEN GRID - FILM
 echo   Blender: %BLENDER%
 echo.
+echo   Grid 65-filmen (gåtur og drone):
 echo   1  Prøve: de første 25 billeder i 1080p (start med denne)
-echo   2  Hele filmen i 1080p  (anbefalet, ca. 3-5 timer på RTX 4080)
-echo   3  Hele filmen i 1440p  (ca. 5-9 timer)
-echo   4  Hele filmen i 4K     (ca. 12-20 timer)
+echo   2  Hele filmen i 1080p  (ca. 2,5-3 timer på RTX 4080)
+echo   3  Hele filmen i 1440p  (ca. 5 timer)
+echo   4  Hele filmen i 4K     (ca. 10-12 timer)
 echo   5  Saml færdige 1080p-billeder til video igen
-echo   6  Lav storyboard (et billede pr. scene + kort, ca. 1-2 min)
-echo   7  Afslut
+echo   6  Storyboard (et billede pr. scene + kort, ca. 1-2 min)
 echo.
-choice /c 1234567 /n /m "  Tast 1-7: "
-if errorlevel 7 goto :eof
+echo   Byggefilmen (start småt, byg videre):
+echo   7  Hele filmen i 1080p med tekster
+echo   8  Storyboard
+echo.
+echo   9  Afslut
+echo.
+choice /c 123456789 /n /m "  Tast 1-9: "
+if errorlevel 9 goto :eof
+if errorlevel 8 goto byg_storyboard
+if errorlevel 7 goto byg_fuld
 if errorlevel 6 goto storyboard
 if errorlevel 5 goto video
 if errorlevel 4 goto k4
@@ -60,9 +68,18 @@ goto faerdig
 if exist "film\storyboard\storyboard.html" start "" "film\storyboard\storyboard.html"
 goto faerdig
 
+:byg_fuld
+"%BLENDER%" -b -P film\render_film.py -- --scene byg_scene --kvalitet fuld
+goto faerdig
+
+:byg_storyboard
+"%BLENDER%" -b -P film\storyboard.py -- --scene byg_scene
+if exist "film\storyboard_byggefilm\storyboard.html" start "" "film\storyboard_byggefilm\storyboard.html"
+goto faerdig
+
 :faerdig
 echo.
-echo   Færdig. Filmen ligger i mappen "film" (garden_grid_65_....mp4).
+echo   Færdig. Filmen ligger i mappen "film" (garden_grid_65_....mp4 eller byggefilm_....mp4).
 echo   Kom der en fejl ovenfor, så kopier de sidste linjer og send dem til Claude.
 echo.
 pause

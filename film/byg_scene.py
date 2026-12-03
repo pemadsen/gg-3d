@@ -1,0 +1,626 @@
+"""
+Byggefilm: Garden Grid vokser fra ét modul til et stort anlæg og bliver lavet om undervejs.
+
+Hvert trin i TRIN er et helt anlæg (samme regler som konfiguratoren). Scriptet sammenligner trinene:
+dele der bliver stående, står stille; nye dele falder på plads i byggeorden (skruer, bundramme, gulv,
+søjler, remme, tag, kabiner, møbler), og dele der skal væk, løfter sig af. Møbler og planter følger
+deres modul, også når det flytter eller drejer.
+
+Kør (Blender 4.2+, testet med 5.0):
+    blender -b -P film/byg_scene.py -- --gem film/byggefilm.blend
+Render:
+    blender -b -P film/render_film.py -- --scene byg_scene --kvalitet fuld
+Storyboard:
+    blender -b -P film/storyboard.py -- --scene byg_scene
+"""
+import importlib
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+HER = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+if HER not in sys.path:
+    sys.path.insert(0, HER)
+import gg65_scene as S        # noqa: E402
+import gg_geo as G            # noqa: E402
+import gg_indretning as IND   # noqa: E402
+import gg_kamera as KAM       # noqa: E402
+import gg_materialer as MAT   # noqa: E402
+
+for _m in (MAT, G, IND, KAM, S):
+    importlib.reload(_m)
+
+FPS = 25
+OJE = 1.62
+CC = 3.7
+ZG = 0.30
+TITEL = "Garden Grid: byg videre"
+FILMNAVN = "byggefilm"
+
+
+def m(tag, rum=None, tek=None, rot=0, inv=None):
+    """Et modul. inv: møbelsæt (se HJEM), der drejes med modulet."""
+    return dict(tag=tag, rum=rum, tek=tek, rot=rot, inv=inv)
+
+
+# --- Trinene -----------------------------------------------------------------------------
+SANCT = m("sol", "sanctuary", inv="sov")
+L1 = {(0, 0): m("sol")}
+L2 = {**L1, (1, 0): m("daek")}
+L3 = {(0, 0): m("sol"), (1, 0): m("lamel", inv="lounge")}
+L4 = {(0, 0): SANCT, (1, 0): m("lamel", tek="ut1", inv="lounge")}
+L5 = {(0, 0): SANCT, (1, 0): m("sol", tek="ut1", inv="lounge"), (2, 0): m("sol", inv="spise")}
+L6 = {**L5, (2, 1): m("lamel", inv="cafe"), (2, 2): m("lamel", inv="daybed")}
+L7a = {**L6, (1, 1): m("glas", "grow", rot=1, inv="grow")}
+L7b = {**L7a, (1, 2): m("glas", "grow", rot=1, inv="grow")}
+# lav om: én lang række med fronten mod syd
+L8 = {(-1, 1): m("glas", "grow", rot=0, inv="grow"), (0, 1): m("glas", "grow", rot=0, inv="grow"),
+      (1, 1): m("sol", "sanctuary", rot=0, inv="sov"), (2, 1): m("sol", tek="ut1", inv="lounge"),
+      (3, 1): m("sol", inv="spise"), (4, 1): m("lamel", inv="daybed")}
+# U-form om en gårdhave, åben mod syd
+L9 = {(0, 0): m("sol", "sanctuary", rot=1, inv="sov"), (0, 1): m("sol", tek="ut1", rot=1, inv="lounge"),
+      (0, 2): m("glas", "grow", rot=0, inv="grow"), (1, 2): m("glas", "grow", rot=0, inv="grow"),
+      (2, 2): m("lamel", inv="daybed"), (2, 1): m("sol", inv="spise"), (2, 0): m("lamel", inv="cafe")}
+# det store anlæg med alle modultyper
+L10 = {**L9, (1, 0): m("daek", tek="ppp", rot=2), (3, 0): m("sol", "work", rot=0, inv="kontor"),
+       (3, 1): m("sol", tek="1tu", rot=3), (3, 2): m("sol", "utility", rot=0),
+       (-1, 0): m("sol", "shelter", rot=0, inv="atelier")}
+
+# t: start (sek.), D: byggetid, ud: tid til at løfte dele af
+TRIN = [
+    dict(t=0.0, celler={}),
+    dict(t=4.0, celler=L1, D=5.5),
+    dict(t=11.0, celler=L2, D=3.2),
+    dict(t=16.0, celler=L3, D=3.4),
+    dict(t=21.0, celler=L4, D=4.2),
+    dict(t=27.0, celler=L5, D=4.2),
+    dict(t=33.0, celler=L6, D=3.8),
+    dict(t=38.0, celler=L7a, D=2.6),
+    dict(t=41.0, celler=L7b, D=2.4),
+    dict(t=44.0, celler=L8, D=4.0, ud=1.4),
+    dict(t=50.0, celler=L9, D=4.0, ud=1.3),
+    dict(t=56.0, celler=L10, D=6.0),
+]
+SLUT = 72.5
+AFTEN = (64.5, SLUT)        # solen går fra eftermiddag til aften
+SOL_FRA, SOL_TIL = 15.0, 20.0
+
+TEKSTER = [
+    (4.6, 10.6, "Start med ét modul"),
+    (11.4, 15.7, "Byg videre, når du vil"),
+    (16.4, 20.7, "Lameller giver skygge"),
+    (21.6, 26.7, "Et soveværelse i haven"),
+    (27.6, 32.7, "Skift tag, når du vil"),
+    (33.6, 37.7, "Grid 65"),
+    (38.6, 43.7, "Dyrk dine egne tomater"),
+    (44.6, 49.7, "Lav om, når livet ændrer sig"),
+    (50.6, 55.7, "Samme dele, nye muligheder"),
+    (56.8, 64.4, "Byg det, der passer til dig"),
+    (66.0, SLUT, "Garden Grid"),
+]
+
+# fmt: off
+SCENER = [
+    (0.0,  4.0,  "Tom plæne", "Sommereftermiddag i en have. Kameraet glider ind over plænen.", 3.0),
+    (4.0,  11.0, "Ét modul", "Jordskruerne skrues i, bundramme, gulv, søjler, remme og solpaneler falder på plads.", 10.5),
+    (11.0, 16.0, "Et dæk", "Ved siden af: skruer, bundramme og gulv. Et dæk uden tag, som kan bygges op senere.", 15.5),
+    (16.0, 21.0, "Lameller", "Dækket får søjler og lameller, og loungemøblerne dukker op.", 20.5),
+    (21.0, 27.0, "Sanctuary", "Kabinen sættes ind i solmodulet og bliver et soveværelse. Teknikvæg med udedel ved loungen.", 26.5),
+    (27.0, 33.0, "Skift tag", "Lamellerne over loungen skiftes til solceller, og et tredje modul med spisebord kommer til.", 32.5),
+    (33.0, 38.0, "Grid 65", "To lamelmoduler mod nord med cafébord og daybed. Nu er det Grid 65.", 37.6),
+    (38.0, 44.0, "Grow Core og orangeri", "Et Grow Core i hjørnet og et til ved siden af: ét orangeri uden glasvæg imellem.", 43.6),
+    (44.0, 50.0, "Lav om: én lang række", "Delene løfter sig og samler sig igen som en lang række med fronten mod syd.", 49.6),
+    (50.0, 56.0, "Lav om: U-form", "Samme moduler som en U om en lille gårdhave. Sanctuary og lounge drejer med.", 55.6),
+    (56.0, 64.5, "Alle modultyper", "Shelter, Work Core, Utility Core, teknikvæg og et dæk med plantekasser i gårdhaven.", 63.5),
+    (64.5, 72.5, "Aften", "Kameraet stiger op, solen går ned, og lyset tænder i kabinerne.", 72.0),
+]
+# fmt: on
+
+# kamera: (sek., centrum x, centrum y, afstand, højde, retning fra centrum i grader fra nord med uret)
+KAMERA = [
+    (0.0, 2.6, 2.2, 22.0, 9.0, 236),
+    (4.5, 1.85, 1.85, 11.5, 5.2, 228),
+    (11.0, 2.8, 1.85, 12.5, 5.6, 214),
+    (16.5, 3.7, 1.85, 12.5, 5.4, 204),
+    (22.0, 3.4, 1.85, 11.5, 4.6, 196),
+    (28.0, 5.0, 1.85, 14.5, 6.5, 190),
+    (34.0, 5.4, 3.4, 17.0, 8.0, 172),
+    (39.5, 5.4, 4.4, 16.5, 7.8, 132),
+    (43.5, 5.6, 4.8, 17.0, 8.5, 122),
+    (47.5, 7.0, 5.4, 21.0, 9.5, 168),
+    (53.0, 5.6, 5.4, 18.5, 9.2, 188),
+    (59.0, 5.6, 5.6, 23.5, 11.5, 198),
+    (64.5, 5.6, 5.6, 23.0, 12.0, 208),
+    (72.5, 5.6, 5.4, 12.0, 31.0, 236),
+]
+
+# møbelsættenes hjem: celle og drejning, de er bygget i (verdenskoordinater i gg_indretning)
+HJEM = {"sov": ((0, 0), 0), "lounge": ((1, 0), 0), "spise": ((2, 0), 0), "cafe": ((2, 1), 0),
+        "daybed": ((2, 2), 0), "grow": ((1, 1), 1), "kontor": ((0, 0), 0), "atelier": ((0, 0), 0)}
+
+# byggeorden: (start, slut) som andel af byggetiden, faldhøjde (m), varighed (s)
+ORDEN = {0: (0.00, 0.22, 1.9, 0.75), 1: (0.12, 0.28, 1.3, 0.5), 2: (0.20, 0.36, 1.3, 0.55), 3: (0.30, 0.48, 1.1, 0.55),
+         4: (0.42, 0.56, 2.2, 0.55), 5: (0.50, 0.64, 1.6, 0.55), 6: (0.55, 0.68, 1.6, 0.5), 7: (0.62, 0.82, 1.6, 0.6),
+         8: (0.72, 0.90, 1.4, 0.6), 9: (0.80, 0.95, 0.0, 0.5), 10: (0.84, 1.00, 0.0, 0.6)}
+
+
+def f_af(t):
+    return 1 + round(t * FPS)
+
+
+# --- Møbler og planter ---------------------------------------------------------------------
+def celle_centrum(i, j):
+    return Vector((i * CC + CC / 2, j * CC + CC / 2, 0))
+
+
+def inventar_matrix(navn, i, j, rot):
+    (hi, hj), hrot = HJEM[navn]
+    return (Matrix.Translation(celle_centrum(i, j)) @ Matrix.Rotation(math.radians((rot - hrot) * 90), 4, "Z")
+            @ Matrix.Translation(-celle_centrum(hi, hj)))
+
+
+def kontor(coll, M, rng):
+    """Work Core: plante, tæppe og lampe (skrivebord og reol er en del af modulet)."""
+    G.kasse("kontor_taeppe", 1.6, 1.2, 0.01, M["jute"] if "jute" in M else M["taeppe"], 1.4, 1.5, ZG, coll, 0.004)
+    G.cylinder("kontor_krukke", 0.2, 0.16, 0.42, M["terracotta"], 0.5, 0.55, ZG, coll)
+    G.stueplante("kontor_plante", 0.5, 0.55, ZG + 0.4, 1.2, coll, M, rng)
+    G.cylinder("kontor_lampefod", 0.01, 0.01, 1.35, M["messing"], 0.45, 2.55, ZG, coll)
+    G.cylinder("kontor_skaerm", 0.12, 0.18, 0.24, M["skaerm"], 0.45, 2.55, ZG + 1.35, coll, lukket=False)
+    G.punktlys("kontor_lys", 0.45, 2.55, ZG + 1.43, coll, 18)
+
+
+def atelier(coll, M, rng):
+    """Shelter som havestue: tæppe, to rattanstole, bord med lanterne, plante og lampe."""
+    G.kasse("atelier_taeppe", 2.0, 1.5, 0.01, M["taeppe_lyst"], 1.85, 1.55, ZG, coll, 0.004)
+    for k, (x, rz) in enumerate(((1.2, 0.5), (2.5, -0.5))):
+        G.kasse(f"atelier_stol{k}", 0.7, 0.7, 0.38, M["rattan"], x, 1.3, ZG, coll, 0.06, rotz=rz)
+        G.kasse(f"atelier_ryg{k}", 0.7, 0.16, 0.45, M["rattan"], x - math.sin(rz) * 0.27, 1.3 + math.cos(rz) * 0.27,
+                ZG + 0.36, coll, 0.06, rotz=rz)
+        G.kasse(f"atelier_hynde{k}", 0.58, 0.58, 0.1, M["stof_terra"], x, 1.3, ZG + 0.38, coll, 0.04, rotz=rz)
+    G.cylinder("atelier_bord", 0.3, 0.3, 0.03, M["teak"], 1.85, 0.85, ZG + 0.45, coll, 40)
+    G.cylinder("atelier_bordfod", 0.02, 0.02, 0.45, M["sort_metal"], 1.85, 0.85, ZG, coll)
+    IND.lanterne("atelier_lanterne", 1.85, 0.85, ZG + 0.48, coll, M, 0.26)
+    G.cylinder("atelier_krukke", 0.22, 0.17, 0.44, M["terracotta"], 3.2, 2.55, ZG, coll)
+    G.stueplante("atelier_plante", 3.2, 2.55, ZG + 0.42, 1.3, coll, M, rng)
+    G.cylinder("atelier_lampefod", 0.01, 0.01, 1.35, M["messing"], 0.4, 2.6, ZG, coll)
+    G.cylinder("atelier_skaerm", 0.12, 0.18, 0.24, M["skaerm"], 0.4, 2.6, ZG + 1.35, coll, lukket=False)
+    G.punktlys("atelier_lys", 0.4, 2.6, ZG + 1.43, coll, 18)
+
+
+def inventar_kilder(M, rng, foraelder):
+    """Byg hvert møbelsæt én gang i sin hjemcelle og gem det som en samling til instanser."""
+    kilder = {}
+
+    def ny(navn):
+        c = bpy.data.collections.new("Inv_" + navn)
+        foraelder.children.link(c)
+        kilder[navn] = c
+        return c
+
+    IND.sanctuary(ny("sov"), M, rng)
+    IND.lounge(ny("lounge"), M, rng)
+    IND.spiseplads(ny("spise"), M, rng)
+    IND.grow(ny("grow"), M, rng)
+    kontor(ny("kontor"), M, rng)
+    atelier(ny("atelier"), M, rng)
+    # lamelrummet deles i cafébordet (2,1) og daybed (2,2)
+    tmp = ny("cafe")
+    IND.lamelrum(tmp, M, rng)
+    dag = ny("daybed")
+    for ob in list(tmp.objects):
+        y = ob.matrix_world.translation.y
+        if ob.type == "MESH" and ob.data.vertices:
+            y = (ob.matrix_world @ Vector(np.mean([v.co[:] for v in ob.data.vertices], axis=0))).y
+        if y > 7.4:
+            tmp.objects.unlink(ob)
+            dag.objects.link(ob)
+    return kilder
+
+
+def plantekasse_planter(M, rng, foraelder, jord):
+    """Rigtige planter i plantekasserne (i stedet for CAD-kuglerne), bygget i delens egne koordinater."""
+    (x0, y0, x1, y1, z) = jord
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    varianter = []
+    for v in range(3):
+        c = bpy.data.collections.new(f"Plantekasse_v{v}")
+        foraelder.children.link(c)
+        if v == 0:
+            for k in range(3):
+                G.lavendel(f"pk_lavendel{k}", x0 + (k + 0.5) * (x1 - x0) / 3, cy, z, 0.36, c, M, rng)
+        elif v == 1:
+            G.prydgraes("pk_graes", cx, cy, z, 0.75, c, M, rng)
+            G.urter("pk_urter", x0 + 0.03, y0 + 0.03, x1 - 0.03, y1 - 0.03, z, c, M, rng, 0.2)
+        else:
+            for k in range(2):
+                G.busk(f"pk_blomst{k}", x0 + (k + 0.5) * (x1 - x0) / 2, cy, z + 0.12, 0.2, c, M["blomst"], rng, 900, 0.03)
+            G.urter("pk_urter2", x0 + 0.03, y0 + 0.03, x1 - 0.03, y1 - 0.03, z, c, M, rng, 0.15)
+        varianter.append(c)
+    return varianter
+
+
+def jord_boks(dele, navn):
+    """Jordfladen i en plantekasse (lokale meter): x0, y0, x1, y1, top-z."""
+    P = np.concatenate([pos for mat, pos, _, _ in dele[navn] if mat == "jord"]) * S.MM
+    return P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max(), P[:, 2].max()
+
+
+# --- Dele pr. trin og sammenligning ---------------------------------------------------------
+def trin_dele(maal, celler, pk_varianter):
+    """Dele (inkl. møbler og plantekasse-planter) for et trin: [(navn, Matrix, kategori)]."""
+    if not celler:
+        return []
+    ud = S.dele_liste(maal, {k: {kk: v[kk] for kk in ("tag", "rum", "tek", "rot")} for k, v in celler.items()})
+    ekstra = []
+    for mesh, mat, kat in ud:
+        if mesh == "tek_plantekasse":
+            t = mat.translation
+            v = int(abs(round(t.x * 7 + t.y * 3 + mat.to_euler().z * 5))) % len(pk_varianter)
+            ekstra.append((f"@pk{v}", mat.copy(), 9))
+    for (i, j), c in celler.items():
+        if c.get("inv"):
+            ekstra.append(("@" + c["inv"], inventar_matrix(c["inv"], i, j, c["rot"]), 10))
+    return ud + ekstra
+
+
+def noegle(navn, mat):
+    t = mat.translation
+    return (navn, round(t.x, 2), round(t.y, 2), round(t.z, 2))
+
+
+def ens(a, b):
+    return all(abs(a[r][c] - b[r][c]) < 1e-4 for r in range(4) for c in range(4))
+
+
+# --- Animation ---------------------------------------------------------------------------
+class Del:
+    def __init__(self, ob, navn, mat, kat):
+        self.ob, self.navn, self.mat, self.kat = ob, navn, mat, kat
+        self.keys = []          # (frame, interpolation, easing)
+
+    def base(self):
+        return self.mat.decompose()
+
+
+def ny_del(navn, mat, kat, lib, inv, pk, coll):
+    if navn.startswith("@"):
+        ob = bpy.data.objects.new(navn[1:], None)
+        ob.instance_type = "COLLECTION"
+        ob.instance_collection = inv[navn[1:]] if not navn.startswith("@pk") else pk[int(navn[3:])]
+    else:
+        ob = bpy.data.objects.new(navn, lib[navn])
+    ob.matrix_world = mat
+    ob.rotation_mode = "XYZ"
+    coll.objects.link(ob)
+    return Del(ob, navn, mat, kat)
+
+
+def saet_synlig(ob, synlig, f):
+    ob.hide_render = not synlig
+    ob.hide_viewport = not synlig
+    ob.keyframe_insert("hide_render", frame=f)
+    ob.keyframe_insert("hide_viewport", frame=f)
+
+
+def key_tr(d, f, loc, rot, skala, interp="CONSTANT", easing="AUTO"):
+    ob = d.ob
+    ob.location, ob.rotation_euler, ob.scale = loc, rot, skala
+    ob.keyframe_insert("location", frame=f)
+    ob.keyframe_insert("rotation_euler", frame=f)
+    ob.keyframe_insert("scale", frame=f)
+    d.keys.append((f, interp, easing))
+
+
+def anim_ind(d, t0):
+    _, _, H, dur = ORDEN[d.kat]
+    loc, q, sk = d.mat.decompose()
+    rot = q.to_euler("XYZ")
+    f0, f1 = f_af(t0), f_af(t0 + dur)
+    saet_synlig(d.ob, False, max(1, f0 - 1))
+    saet_synlig(d.ob, True, f0)
+    if d.navn.startswith("@"):                      # møbler og planter: vokser frem
+        key_tr(d, f0, loc, rot, Vector((0.001, 0.001, 0.001)), "BACK", "EASE_OUT")
+    elif d.navn == "skrue":                         # skrues ned i jorden
+        r0 = rot.copy()
+        r0.z -= 4 * math.pi
+        key_tr(d, f0, loc + Vector((0, 0, H)), r0, sk, "SINE", "EASE_OUT")
+    else:                                           # falder på plads
+        key_tr(d, f0, loc + Vector((0, 0, H)), rot, sk, "CUBIC", "EASE_OUT")
+    key_tr(d, f1, loc, rot, sk)
+
+
+def anim_ud(d, t0, dur=0.55):
+    loc, q, sk = d.mat.decompose()
+    rot = q.to_euler("XYZ")
+    f0, f1 = f_af(t0), f_af(t0 + dur)
+    key_tr(d, f0, loc, rot, sk, "CUBIC", "EASE_IN")
+    if d.navn.startswith("@"):
+        key_tr(d, f1, loc, rot, Vector((0.001, 0.001, 0.001)))
+    else:
+        r1 = rot.copy()
+        if d.navn == "skrue":
+            r1.z += 3 * math.pi
+        key_tr(d, f1, loc + Vector((0, 0, 2.2)), r1, sk * 0.05)
+    saet_synlig(d.ob, False, f1 + 1)
+
+
+def anim_skift(d, t, ny_mat):
+    """Samme del, anden orientering (fx en rem der vendes, når en nabo kommer til)."""
+    f = f_af(t)
+    loc, q, sk = d.mat.decompose()
+    key_tr(d, f - 1, loc, q.to_euler("XYZ"), sk)
+    loc, q, sk = ny_mat.decompose()
+    key_tr(d, f, loc, q.to_euler("XYZ"), sk)
+    d.mat = ny_mat
+
+
+def efterbehandl(d):
+    """Sæt interpolation pr. keyframe (bevægelse ind/ud), og hold værdien mellem animationerne."""
+    plan = {f: (i, e) for f, i, e in d.keys}
+    for fc in KAM._fcurves(d.ob):
+        if fc.data_path.startswith("hide"):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+            continue
+        for kp in fc.keyframe_points:
+            i, e = plan.get(int(round(kp.co.x)), ("CONSTANT", "AUTO"))
+            kp.interpolation = i
+            if i not in ("CONSTANT", "LINEAR", "BEZIER"):
+                kp.easing = e
+            if i == "BACK":
+                kp.back = 1.4
+
+
+def byg_tidslinje(maal, lib, inv, pk, coll):
+    aktive = {}           # noegle -> [Del]
+    alle = []
+    for n, tr in enumerate(TRIN):
+        t = tr["t"]
+        nye = trin_dele(maal, tr["celler"], pk)
+        grp = {}
+        for navn, mat, kat in nye:
+            grp.setdefault(noegle(navn, mat), []).append((navn, mat, kat))
+        fjern, tilfoej, skift, ny_aktive = [], [], [], {}
+        for k in set(aktive) | set(grp):
+            gl = list(aktive.get(k, []))
+            rest = []
+            for navn, mat, kat in grp.get(k, []):          # først de dele, der står præcis som før
+                match = next((d for d in gl if ens(d.mat, mat)), None)
+                if match is not None:
+                    gl.remove(match)
+                    ny_aktive.setdefault(k, []).append(match)
+                else:
+                    rest.append((navn, mat, kat))
+            for navn, mat, kat in rest:                    # så samme del, der bare vendes
+                if gl:
+                    d = gl.pop(0)
+                    skift.append((d, mat))
+                else:
+                    d = ny_del(navn, mat, kat, lib, inv, pk, coll)
+                    alle.append(d)
+                    tilfoej.append(d)
+                ny_aktive.setdefault(k, []).append(d)
+            fjern += gl
+        # løft dele af: møbler først, skruer sidst
+        ud_tid = tr.get("ud", 0.9) if fjern else 0.0
+        fjern.sort(key=lambda d: (-d.kat, d.mat.translation.x + d.mat.translation.y))
+        for k, d in enumerate(fjern):
+            anim_ud(d, t + ud_tid * 0.75 * (k / max(1, len(fjern) - 1)))
+        tb = t + (ud_tid * 0.8 if fjern else 0.0)
+        for d, mat in skift:
+            anim_skift(d, tb, mat)
+        # byg: kategori for kategori, i en diagonal fejning hen over anlægget
+        D = tr.get("D", 3.0)
+        pr_kat = {}
+        for d in tilfoej:
+            pr_kat.setdefault(d.kat, []).append(d)
+        for kat, ds in pr_kat.items():
+            w0, w1, _, dur = ORDEN[kat]
+            ds.sort(key=lambda d: (d.mat.translation.x + 0.7 * d.mat.translation.y))
+            for k, d in enumerate(ds):
+                s = tb + D * (w0 + (w1 - w0) * (k / max(1, len(ds) - 1))) - dur * 0.5
+                anim_ind(d, max(tb, s))
+        aktive = ny_aktive
+        print(f"Trin {n} ({t:.0f} s): {len(tilfoej)} nye dele, {len(fjern)} fjernes, {len(skift)} vendes")
+    for d in alle:
+        efterbehandl(d)
+    return alle
+
+
+# --- Kamera --------------------------------------------------------------------------------
+def pchip(xs, ys, x):
+    """Monoton kubisk interpolation (ingen oversving mellem nøglepunkterne)."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    h = np.diff(xs)
+    dl = np.diff(ys) / h
+    d = np.zeros_like(ys)
+    for k in range(1, len(ys) - 1):
+        if dl[k - 1] * dl[k] > 0:
+            w1, w2 = 2 * h[k] + h[k - 1], h[k] + 2 * h[k - 1]
+            d[k] = (w1 + w2) / (w1 / dl[k - 1] + w2 / dl[k])
+    k = int(np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2))
+    t = (x - xs[k]) / h[k]
+    h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
+    return h00 * ys[k] + h10 * h[k] * d[k] + h01 * ys[k + 1] + h11 * h[k] * d[k + 1]
+
+
+def kamera(sc):
+    cd = bpy.data.cameras.new("Kamera")
+    cd.lens = 26
+    cd.sensor_width = 36
+    cd.clip_start, cd.clip_end = 0.1, 800
+    ob = bpy.data.objects.new("Kamera", cd)
+    sc.collection.objects.link(ob)
+    sc.camera = ob
+    maal = bpy.data.objects.new("Kamera_maal", None)
+    sc.collection.objects.link(maal)
+    tt = ob.constraints.new("TRACK_TO")
+    tt.target, tt.track_axis, tt.up_axis = maal, "TRACK_NEGATIVE_Z", "UP_Y"
+    ts = [k[0] for k in KAMERA]
+    kol = list(zip(*KAMERA))
+    t = 0.0
+    while t <= SLUT + 1e-6:
+        cx, cy, r, h, az = (pchip(ts, kol[i], t) for i in range(1, 6))
+        a = math.radians(az)
+        ob.location = (cx + r * math.sin(a), cy + r * math.cos(a), h)
+        maal.location = (cx, cy, 1.0)
+        f = f_af(t)
+        ob.keyframe_insert("location", frame=f)
+        maal.keyframe_insert("location", frame=f)
+        t += 0.4
+    for o in (ob, maal):
+        for fc in KAM._fcurves(o):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "BEZIER"
+                kp.handle_left_type = kp.handle_right_type = "AUTO_CLAMPED"
+            fc.update()
+    sc.frame_start, sc.frame_end = 1, f_af(SLUT)
+    sc.render.fps = FPS
+    return ob
+
+
+# --- Omgivelser: plæne, hæk, træer og skovbryn -----------------------------------------------
+def omgivelser(coll, M, rng):
+    bpy.ops.mesh.primitive_plane_add(size=1600, location=(0, 0, 0))
+    jord = bpy.context.active_object
+    jord.name = "Jord"
+    jord.data.materials.append(M["graes"])
+    for c in jord.users_collection:
+        c.objects.unlink(jord)
+    coll.objects.link(jord)
+    fc = bpy.data.collections.new("Graesfelt_kilde")
+    coll.children.link(fc)
+    G.graesfelt(fc, M["graesstraa"], rng)
+    IND.udeluk(fc)
+    G.graes_gn(jord, fc, 29.0, 27.0, (5.5, 4.5), [(900.0, 900.0, 901.0, 901.0)])   # intet undtaget: græs under dækket
+
+    kilder = bpy.data.collections.new("Trae_varianter")
+    bpy.context.scene.collection.children.link(kilder)
+    tc = bpy.data.collections.new("Traeer")
+    coll.children.link(tc)
+    birke = []
+    for v in range(3):
+        c = G.variant_samling(f"Birk_v{v}", kilder)
+        G.birk(f"birk_v{v}", 0, 0, 9.0, c, M, rng)
+        birke.append(c)
+    for k in range(11):
+        a = math.radians(15 + k * 33 + rng.normal() * 6)
+        d = 31 + rng.random() * 4
+        G.instans(f"birk{k}", birke[k % 3], tc, 5.5 + math.sin(a) * d, 5.0 + math.cos(a) * d, 0, rng.random() * 6.28,
+                  (8.0 + rng.random() * 2.5) / 9.0)
+    buske = []
+    for v in range(4):
+        c = G.variant_samling(f"Busk_v{v}", kilder)
+        G.busk(f"busk_v{v}", 0, 0, 0, 0.8, c, M["busk"], rng, 9000, 0.06)
+        buske.append(c)
+    k = 0
+    while k < 34:
+        a = rng.random() * 2 * math.pi
+        d = 15 + rng.random() * 9
+        x, y = 5.5 + math.sin(a) * d, 5.0 + math.cos(a) * d
+        if -7 < x < 21 and -3.5 < y < 14.5:
+            continue
+        G.instans(f"busk{k}", buske[k % 4], tc, x, y, 0, rng.random() * 6.28, 0.7 + rng.random() * 0.9)
+        k += 1
+    # bøgehæk rundt om haven
+    hk = bpy.data.collections.new("Haek")
+    coll.children.link(hk)
+    x0, x1, y0, y1 = -24.0, 35.0, -22.0, 32.0
+    for (a0, b0, a1, b1) in ((x0, y1 - 0.5, x1, y1 + 0.5), (x0, y0 - 0.5, x1, y0 + 0.5),
+                             (x0 - 0.5, y0, x0 + 0.5, y1), (x1 - 0.5, y0, x1 + 0.5, y1)):
+        G.kasse("haek_kerne", a1 - a0, b1 - b0, 1.7, M["haekmasse"], (a0 + a1) / 2, (b0 + b1) / 2, 0, hk, 0.3)
+    pkt = [(x, y) for x in np.arange(x0, x1, 1.0) for y in (y0, y1)]
+    pkt += [(x, y) for y in np.arange(y0, y1, 1.0) for x in (x0, x1)]
+    V, Fc, var = G.blad_geo(len(pkt) * 1200, [(x, y, 0.9) for x, y in pkt], [(0.62, 0.62, 0.92)] * len(pkt), 0.1, rng,
+                            op_bias=0.2, retning_ud=1.0)
+    G.mesh_obj("haek_blade", V, Fc, hk, M["busk"], attrs={"bladvar": var})
+    # skovbryn
+    sk = bpy.data.collections.new("Skovbryn")
+    coll.children.link(sk)
+    skov = []
+    for v in range(4):
+        c = G.variant_samling(f"Skov_v{v}", kilder)
+        h = 14.0
+        p, f = G.gren_mesh([(0, 0, 0), (0, 0, h * 0.5)], [0.35, 0.22], 8)
+        G.mesh_obj(f"skov_v{v}_stamme", p, f, c, M["bark_moerk"], glat=True)
+        centre, radier = [], []
+        for _ in range(14):
+            centre.append(((rng.random() - 0.5) * 7, (rng.random() - 0.5) * 7, h * (0.42 + 0.4 * rng.random())))
+            r = 2.0 + rng.random() * 1.6
+            radier.append((r, r, r * 0.85))
+        G.loevmasse_krone(f"skov_v{v}_krone", centre, radier, c, M["loevmasse"])
+        skov.append(c)
+    for k in range(120):
+        a = rng.random() * 2 * math.pi
+        d = 46 + rng.random() * 35
+        G.instans(f"skov{k}", skov[k % 4], sk, 5.5 + math.cos(a) * d, 5.0 + math.sin(a) * d, 0, rng.random() * 6.28,
+                  0.8 + rng.random() * 0.6)
+    for k in range(80):
+        a = rng.random() * 2 * math.pi
+        d = 41 + rng.random() * 6
+        G.instans(f"underskov{k}", buske[k % 4], sk, 5.5 + math.cos(a) * d, 5.0 + math.sin(a) * d, 0, rng.random() * 6.28,
+                  3.5 + rng.random() * 3.0)
+    IND.udeluk(kilder)
+
+
+# --- Aftenlys -------------------------------------------------------------------------------
+def aften(sc):
+    sky = next(n for n in sc.world.node_tree.nodes if n.bl_idname == "ShaderNodeTexSky")
+    sol = bpy.data.objects["Sol"]
+    vs = sc.view_settings
+    t0, t1 = AFTEN
+    n = 12
+    for k in range(n + 1):
+        u = k / n
+        u = u * u * (3 - 2 * u)
+        tid = SOL_FRA + (SOL_TIL - SOL_FRA) * u
+        alt, az = S.solretning(tid)
+        f = f_af(t0 + (t1 - t0) * k / n)
+        sky.sun_elevation, sky.sun_rotation = alt, az
+        sky.keyframe_insert("sun_elevation", frame=f)
+        sky.keyframe_insert("sun_rotation", frame=f)
+        d = Vector((math.sin(az) * math.cos(alt), math.cos(az) * math.cos(alt), math.sin(alt)))
+        sol.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+        sol.keyframe_insert("rotation_euler", frame=f)
+        sol.data.energy = 5.0 * (0.35 + 0.65 * min(1.0, math.sin(alt) / math.sin(math.radians(25))))
+        sol.data.color = (1.0, 0.93 - 0.25 * u, 0.84 - 0.45 * u)
+        sol.data.keyframe_insert("energy", frame=f)
+        sol.data.keyframe_insert("color", frame=f)
+        vs.exposure = 1.1 * u
+        vs.keyframe_insert("exposure", frame=f)
+
+
+# --- Samlet ---------------------------------------------------------------------------------
+def main():
+    a = S.argv()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.unit_settings.system = "METRIC"
+    M = MAT.alle_materialer()
+    maal, j, binb = S.laes_glb(S.DELE_JSON)
+    dele = S.laes_primitiver(j, binb)
+    lib = S.byg_bibliotek(dele, M)
+    lib["tek_plantekasse"] = S.lav_mesh("tek_plantekasse_uden", dele["tek_plantekasse"], M, skjul=("plante",))
+    rng = np.random.default_rng(11)
+    kilder = S.samling("Kilder")
+    inv = inventar_kilder(M, rng, kilder)
+    pk = plantekasse_planter(M, rng, kilder, jord_boks(dele, "tek_plantekasse"))
+    IND.udeluk(kilder)
+    S.himmel_og_sol(sc)
+    omgivelser(S.samling("Have"), M, rng)
+    byg_tidslinje(maal, lib, inv, pk, S.samling("Anlaeg"))
+    kamera(sc)
+    S.render_indstillinger(sc)
+    aften(sc)
+    if "--gem" in a:
+        sti = os.path.abspath(a[a.index("--gem") + 1])
+        bpy.ops.wm.save_as_mainfile(filepath=sti, compress=True)
+        print("Gemt:", sti)
+
+
+if __name__ == "__main__":
+    main()

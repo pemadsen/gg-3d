@@ -7,6 +7,7 @@ Brug (fra mappen med repoet):
     blender -b -P film/render_film.py -- --kvalitet fuld --fra 1 --til 500      (kun et udsnit)
     blender -b -P film/render_film.py -- --kun-video                            (saml eksisterende billeder)
     blender -b -P film/render_film.py -- --kvalitet preview --opl 640x360 --spp 12   (egen opløsning/samples)
+    blender -b -P film/render_film.py -- --scene byg_scene --kvalitet fuld          (byggefilmen, med tekster)
 
 Scriptet:
   * bygger scenen med gg65_scene.py (eller åbner --blend <fil>, hvis du har gemt en),
@@ -117,14 +118,61 @@ def faerdige_billeder(mappe, vent=60):
     return [f for f in filer if f not in daarlige]
 
 
-def saml_video_ffmpeg_eller_blender(mappe, mp4, fps=25):
+def tekst_font():
+    """Inter (følger med Blender 4+), ellers Segoe UI på Windows eller Helvetica på Mac."""
+    kandidater = []
+    d = bpy.utils.system_resource("DATAFILES", path="fonts")
+    if d:
+        kandidater.append(os.path.join(d, "Inter.woff2"))
+    kandidater += [r"C:\Windows\Fonts\segoeuib.ttf", "/System/Library/Fonts/Helvetica.ttc"]
+    for sti in kandidater:
+        if os.path.isfile(sti):
+            try:
+                return bpy.data.fonts.load(sti, check_existing=True)
+            except RuntimeError:
+                continue
+    return None
+
+
+def laeg_tekster(samling, tekster, fps, hoejde):
+    """Korte tekster nederst til venstre, der toner ind og ud: [(start-sek., slut-sek., tekst)]."""
+    font = tekst_font()
+    for k, (t0, t1, tekst) in enumerate(tekster):
+        f0, f1 = 1 + round(t0 * fps), 1 + round(t1 * fps)
+        try:
+            st = samling.new_effect(f"tekst{k}", type="TEXT", channel=2, frame_start=f0, length=f1 - f0)
+        except TypeError:                                  # Blender 4.x
+            st = samling.new_effect(f"tekst{k}", type="TEXT", channel=2, frame_start=f0, frame_end=f1)
+        st.text = tekst
+        if font:
+            st.font = font
+        st.font_size = round(hoejde * 0.058)
+        st.color = (1, 1, 1, 1)
+        for navn, v in (("use_bold", True), ("use_shadow", True), ("shadow_color", (0, 0, 0, 0.55)),
+                        ("shadow_blur", 0.35), ("shadow_offset", 0.03)):
+            if hasattr(st, navn):
+                setattr(st, navn, v)
+        st.location = (0.055, 0.085)
+        for navn in ("anchor_x", "align_x"):
+            if hasattr(st, navn):
+                setattr(st, navn, "LEFT")
+        for navn in ("anchor_y", "align_y"):
+            if hasattr(st, navn):
+                setattr(st, navn, "BOTTOM")
+        fade = round(0.45 * fps)
+        for f, a in ((f0, 0.0), (f0 + fade, 1.0), (f1 - fade, 1.0), (f1, 0.0)):
+            st.blend_alpha = a
+            st.keyframe_insert("blend_alpha", frame=f)
+
+
+def saml_video_ffmpeg_eller_blender(mappe, mp4, fps=25, tekster=None):
     import shutil
     import subprocess
     filer = faerdige_billeder(mappe)
     if not filer:
         print("Ingen billeder at samle i", mappe)
         return False
-    if shutil.which("ffmpeg"):
+    if shutil.which("ffmpeg") and not tekster:
         liste = os.path.join(mappe, "_filer.txt")
         with open(liste, "w") as fh:
             for f in filer:
@@ -146,6 +194,8 @@ def saml_video_ffmpeg_eller_blender(mappe, mp4, fps=25):
     for f in filer[1:]:
         strip.elements.append(f)
     sc.frame_start, sc.frame_end = 1, len(filer)
+    if tekster:
+        laeg_tekster(samling, tekster, fps, y)
     im = sc.render.image_settings
     if hasattr(im, "media_type"):
         im.media_type = "VIDEO"
@@ -163,13 +213,17 @@ def saml_video_ffmpeg_eller_blender(mappe, mp4, fps=25):
 
 
 def main():
+    import importlib
     a = argv()
     kval = arg(a, "--kvalitet", "preview")
     (rx, ry), spp, graense = KVALITET[kval]
     if arg(a, "--opl"):                                  # fx --opl 1280x720
         rx, ry = (int(v) for v in arg(a, "--opl").lower().split("x"))
-    mappe = os.path.abspath(arg(a, "--ud", os.path.join(HER, f"render_{kval}")))
-    mp4 = os.path.abspath(arg(a, "--mp4", os.path.join(HER, f"garden_grid_65_{kval}.mp4")))
+    scene_modul = importlib.import_module(arg(a, "--scene", "gg65_scene"))   # hvilken film
+    film = getattr(scene_modul, "FILMNAVN", None)
+    tekster = getattr(scene_modul, "TEKSTER", None) if "--uden-tekst" not in a else None
+    mappe = os.path.abspath(arg(a, "--ud", os.path.join(HER, f"render_{film}_{kval}" if film else f"render_{kval}")))
+    mp4 = os.path.abspath(arg(a, "--mp4", os.path.join(HER, f"{film or 'garden_grid_65'}_{kval}.mp4")))
     os.makedirs(mappe, exist_ok=True)
     if "--kun-video" not in a:
         fjern_tomme(mappe)
@@ -177,8 +231,7 @@ def main():
         if blend:
             bpy.ops.wm.open_mainfile(filepath=os.path.abspath(blend))
         else:
-            import gg65_scene
-            gg65_scene.main()
+            scene_modul.main()
         sc = bpy.context.scene
         enhed = brug_gpu(sc)
         print("Render-enhed:", enhed)
@@ -202,7 +255,7 @@ def main():
         sc.frame_end = int(arg(a, "--til", sc.frame_end))
         print(f"Renderer billede {sc.frame_start}-{sc.frame_end} i {rx}x{ry} med {sc.cycles.samples} samples til {mappe}")
         bpy.ops.render.render(animation=True)
-    saml_video_ffmpeg_eller_blender(mappe, mp4)
+    saml_video_ffmpeg_eller_blender(mappe, mp4, tekster=tekster)
 
 
 if __name__ == "__main__":

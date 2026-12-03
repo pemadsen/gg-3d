@@ -167,9 +167,19 @@ def celle_matrix(i, j, rot, CC):
 
 
 # --- Anlægget (port af byg() i index.html) -------------------------------------------
-def byg_anlaeg(maal, lib, coll):
+KATEGORI = {
+    "skrue": 0, "bundnode": 1, "bundvange": 2, "gulv": 3, "gulv_tek": 3, "gulv_slot": 3, "node": 4, "rem": 5, "led": 6,
+    "sol": 7, "lamel": 7, "glastag": 7,
+}
+
+
+def dele_liste(maal, celler):
+    """
+    Alle dele i et anlæg som [(mesh-navn, Matrix, kategori)], med samme regler som byg() i index.html.
+    celler: {(i, j): dict(tag, rum, tek, rot)}. Kategorien er byggeordenen: skruer først, møbler sidst.
+    """
     CC = maal["cc"]
-    celler = {k: v for k, v in ANLAEG}
+    ud = []
 
     def inst(navn, x, y, vinkel=0, sy=1, centreret=False, dx=0, mesh=None):
         if centreret:
@@ -179,10 +189,7 @@ def byg_anlaeg(maal, lib, coll):
             gpos, ppos = (x, y), (0, 0)
         mat = (Matrix.Translation((gpos[0] * MM, gpos[1] * MM, 0)) @ Matrix.Rotation(math.radians(vinkel), 4, "Z")
                @ Matrix.Diagonal((1, sy, 1, 1)) @ Matrix.Translation((ppos[0] * MM, ppos[1] * MM, 0)))
-        ob = bpy.data.objects.new(navn, lib[mesh or navn])
-        ob.matrix_world = mat
-        coll.objects.link(ob)
-        return ob
+        ud.append((mesh or navn, mat, KATEGORI.get(navn, 8)))
 
     punkter, tagpunkter, kanter, skruer = set(), set(), {}, set()
 
@@ -221,7 +228,7 @@ def byg_anlaeg(maal, lib, coll):
     for (a, b) in sorted(skruer):
         inst("skrue", a * CC / 2, b * CC / 2)
 
-    for (i, j), c in celler.items():
+    for (i, j), c in sorted(celler.items()):
         x0, y0, rot = i * CC, j * CC, c["rot"] * 90
         if c["tek"]:
             inst("gulv_tek", x0, y0, vinkel=rot, centreret=True)
@@ -252,6 +259,15 @@ def byg_anlaeg(maal, lib, coll):
                     inst("glasvaeg_doer", x0, y0, vinkel=v, centreret=True, mesh="glasvaeg_doer_aaben")
                 else:
                     inst("glasvaeg", x0, y0, vinkel=v, centreret=True)
+    return ud
+
+
+def byg_anlaeg(maal, lib, coll, celler=None):
+    celler = celler or {k: v for k, v in ANLAEG}
+    for mesh, mat, _ in dele_liste(maal, celler):
+        ob = bpy.data.objects.new(mesh, lib[mesh])
+        ob.matrix_world = mat
+        coll.objects.link(ob)
     return celler
 
 
