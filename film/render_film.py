@@ -64,10 +64,63 @@ def brug_gpu(sc):
     return "CPU (ingen understøttet GPU fundet)"
 
 
+PNG_START = b"\x89PNG\r\n\x1a\n"
+
+
+def png_ok(sti):
+    """Et færdigskrevet PNG: har signaturen i starten og IEND-blokken i slutningen."""
+    try:
+        if os.path.getsize(sti) < 64:
+            return False
+        with open(sti, "rb") as fh:
+            if fh.read(8) != PNG_START:
+                return False
+            fh.seek(-12, os.SEEK_END)
+            return fh.read(12)[4:8] == b"IEND"
+    except OSError:
+        return False
+
+
+def fjern_tomme(mappe):
+    """Slet tomme pladsholdere og halvt skrevne billeder fra en afbrudt rendering,
+    så de bliver renderet igen."""
+    n = 0
+    for f in os.listdir(mappe):
+        sti = os.path.join(mappe, f)
+        if f.endswith(".png") and not png_ok(sti):
+            os.remove(sti)
+            n += 1
+    if n:
+        print(f"Fjernede {n} tomme/ufærdige billede(r) fra en afbrudt rendering - de renderes igen.")
+
+
+def faerdige_billeder(mappe, vent=60):
+    """Billeder klar til video. Venter lidt på det sidste billede, hvis det stadig skrives
+    (set på Windows), og springer ufærdige billeder over med en advarsel."""
+    import time
+    filer = sorted(f for f in os.listdir(mappe) if f.endswith(".png"))
+    slut = time.time() + vent
+    while True:
+        daarlige = [f for f in filer if not png_ok(os.path.join(mappe, f))]
+        if not daarlige or time.time() > slut:
+            break
+        time.sleep(1)
+    if daarlige:
+        print(f"ADVARSEL: {len(daarlige)} billede(r) er tomme eller ufærdige og springes over i videoen: "
+              + ", ".join(daarlige[:10]) + (" ..." if len(daarlige) > 10 else ""))
+        print("          Kør samme kommando igen for at rendere dem.")
+        for f in daarlige:              # slet dem, så næste kørsel renderer dem igen
+            try:
+                os.remove(os.path.join(mappe, f))
+            except OSError:
+                pass
+    return [f for f in filer if f not in daarlige]
+
+
 def saml_video_ffmpeg_eller_blender(mappe, mp4, fps=25):
     import shutil
     import subprocess
-    filer = sorted(f for f in os.listdir(mappe) if f.endswith(".png"))
+    filer = faerdige_billeder(mappe)
     if not filer:
         print("Ingen billeder at samle i", mappe)
         return False
@@ -119,6 +172,7 @@ def main():
     mp4 = os.path.abspath(arg(a, "--mp4", os.path.join(HER, f"garden_grid_65_{kval}.mp4")))
     os.makedirs(mappe, exist_ok=True)
     if "--kun-video" not in a:
+        fjern_tomme(mappe)
         blend = arg(a, "--blend")
         if blend:
             bpy.ops.wm.open_mainfile(filepath=os.path.abspath(blend))
