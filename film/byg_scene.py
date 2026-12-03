@@ -48,27 +48,103 @@ def m(tag, rum=None, tek=None, rot=0, inv=None):
 
 
 # --- Trinene -----------------------------------------------------------------------------
-SANCT = m("sol", "sanctuary", inv="sov")
-L1 = {(0, 0): m("sol")}
-L2 = {**L1, (1, 0): m("daek")}
-L3 = {(0, 0): m("sol"), (1, 0): m("lamel", inv="lounge")}
-L4 = {(0, 0): SANCT, (1, 0): m("lamel", tek="ut1", inv="lounge")}
-L5 = {(0, 0): SANCT, (1, 0): m("sol", tek="ut1", inv="lounge"), (2, 0): m("sol", inv="spise")}
-L6 = {**L5, (2, 1): m("lamel", inv="cafe"), (2, 2): m("lamel", inv="daybed")}
-L7a = {**L6, (1, 1): m("glas", "grow", rot=1, inv="grow")}
-L7b = {**L7a, (1, 2): m("glas", "grow", rot=1, inv="grow")}
-# lav om: én lang række med fronten mod syd
+# Regler for alle trin (tjekkes af regler() ved hver kørsel):
+#  * man kan gå mellem alle åbne moduler uden at træde ned på græsset (teknikvægge og kabiner spærrer),
+#  * Sanctuary, Work Core og Shelter har facaden ud mod et åbent modul, Sanctuary mod et soldæk,
+#  * et Grow Core/orangeri har mindst én dør ud mod et åbent modul,
+#  * er der solceller, er der også en Tech-Core (teknikvæg med "t" eller Utility Core).
+# rot: 0..3 = ryggen (teknikvæg, kabinens bagside, højbedene) mod nord, vest, syd, øst; facaden modsat.
+L1 = {(0, 0): m("sol", tek="1t2")}
+L2 = {**L1, (1, 0): m("daek", inv="solseng")}
+L3 = {**L2, (2, 0): m("lamel", rot=3, inv="lounge")}
+L4 = {(0, 0): m("sol", "sanctuary", rot=1, inv="sov"), (1, 0): m("daek", inv="solseng"),
+      (2, 0): m("lamel", tek="ut1", rot=3, inv="lounge")}
+L5 = {**L4, (2, 0): m("sol", tek="ut1", rot=3, inv="lounge"), (1, 1): m("daek", inv="spise")}
+L6 = {**L5, (2, 1): m("lamel", inv="cafe"), (2, 2): m("daek", inv="daybed")}
+L7a = {**L6, (1, 2): m("glas", "grow", rot=0, inv="grow")}
+L7b = {**L7a, (0, 2): m("glas", "grow", rot=0, inv="grow"), (0, 1): m("daek", tek="ppp", rot=1)}
+# lav om: en lang række med kabinerne bagerst og et soldæk hele vejen langs fronten
 L8 = {(-1, 1): m("glas", "grow", rot=0, inv="grow"), (0, 1): m("glas", "grow", rot=0, inv="grow"),
-      (1, 1): m("sol", "sanctuary", rot=0, inv="sov"), (2, 1): m("sol", tek="ut1", inv="lounge"),
-      (3, 1): m("sol", inv="spise"), (4, 1): m("lamel", inv="daybed")}
-# U-form om en gårdhave, åben mod syd
-L9 = {(0, 0): m("sol", "sanctuary", rot=1, inv="sov"), (0, 1): m("sol", tek="ut1", rot=1, inv="lounge"),
-      (0, 2): m("glas", "grow", rot=0, inv="grow"), (1, 2): m("glas", "grow", rot=0, inv="grow"),
-      (2, 2): m("lamel", inv="daybed"), (2, 1): m("sol", inv="spise"), (2, 0): m("lamel", inv="cafe")}
-# det store anlæg med alle modultyper
-L10 = {**L9, (1, 0): m("daek", tek="ppp", rot=2), (3, 0): m("sol", "work", rot=0, inv="kontor"),
+      (1, 1): m("sol", "sanctuary", rot=0, inv="sov"), (2, 1): m("sol", tek="ut1", rot=0, inv="lounge"),
+      (3, 1): m("lamel", inv="cafe"),
+      (-1, 0): m("daek", tek="ppp", rot=1), (0, 0): m("daek", inv="daybed"), (1, 0): m("daek", inv="solseng"),
+      (2, 0): m("daek", inv="spise")}
+# U-form om en gårdhave af soldæk
+L9 = {(0, 0): m("sol", tek="ut1", rot=0, inv="lounge"), (0, 1): m("sol", "sanctuary", rot=1, inv="sov"),
+      (0, 2): m("glas", "grow", rot=1, inv="grow"), (1, 2): m("glas", "grow", rot=0, inv="grow"),
+      (2, 2): m("lamel", inv="daybed"), (2, 1): m("lamel", inv="cafe"), (2, 0): m("daek", inv="solseng"),
+      (1, 1): m("daek", inv="spise"), (1, 0): m("daek", tek="ppp", rot=2)}
+# det store anlæg med alle modultyper og en soldæk-terrasse foran
+L10 = {**L9, (1, 0): m("daek"), (3, 0): m("sol", "work", rot=3, inv="kontor"),
        (3, 1): m("sol", tek="1tu", rot=3), (3, 2): m("sol", "utility", rot=0),
-       (-1, 0): m("sol", "shelter", rot=0, inv="atelier")}
+       (-1, 0): m("sol", "shelter", rot=1, inv="atelier"),
+       (0, -1): m("daek"), (1, -1): m("daek", tek="ppp", rot=2)}
+
+RYG = [(0, 1), (-1, 0), (0, -1), (1, 0)]
+
+
+def regler(celler):
+    """Tjek trinets layout mod reglerne øverst. Returnerer en liste med brud (tom = i orden)."""
+    brud = []
+    aaben = {k for k, c in celler.items() if c["rum"] in (None, "utility")}
+
+    def spaerret(a, b):          # kanten mellem nabocellerne a og b har en teknikvæg eller et skur
+        for x, y in ((a, b), (b, a)):
+            c = celler.get(x)
+            if c and (c["tek"] or c["rum"] == "utility"):
+                d = RYG[c["rot"]]
+                if (x[0] + d[0], x[1] + d[1]) == y:
+                    return True
+        return False
+
+    def naboer(k):
+        return [(k[0] + d[0], k[1] + d[1]) for d in RYG]
+
+    if aaben:                    # alle åbne moduler hænger sammen
+        start = next(iter(aaben))
+        set_, stak = {start}, [start]
+        while stak:
+            k = stak.pop()
+            for n in naboer(k):
+                if n in aaben and n not in set_ and not spaerret(k, n):
+                    set_.add(n)
+                    stak.append(n)
+        if set_ != aaben:
+            brud.append(f"åbne moduler hænger ikke sammen: {sorted(aaben - set_)}")
+
+    def ud_mod(k):
+        d = RYG[celler[k]["rot"]]
+        return (k[0] - d[0], k[1] - d[1])
+
+    for k, c in celler.items():
+        if c["rum"] in ("sanctuary", "work", "shelter"):
+            f = ud_mod(k)
+            if f not in aaben or spaerret(k, f):
+                brud.append(f"{c['rum']} {k}: facaden vender ikke ud mod et åbent modul")
+            elif c["rum"] == "sanctuary" and celler[f]["tag"] != "daek":
+                brud.append(f"sanctuary {k}: facaden vender ikke ud mod et soldæk")
+        if c["tag"] == "daek" and (c["rum"] or (c["tek"] and "t" in c["tek"])):
+            brud.append(f"dæk {k} kan ikke have kabine eller teknik")
+    groende = {k for k, c in celler.items() if c["rum"] == "grow"}
+    set_ = set()
+    for k in groende:
+        if k in set_:
+            continue
+        gruppe, stak = {k}, [k]
+        while stak:
+            x = stak.pop()
+            for n in naboer(x):
+                if n in groende and n not in gruppe:
+                    gruppe.add(n)
+                    stak.append(n)
+        set_ |= gruppe
+        if not any(ud_mod(g) in aaben and not spaerret(g, ud_mod(g)) for g in gruppe):
+            brud.append(f"grow {sorted(gruppe)}: ingen dør ud mod et åbent modul")
+    if any(c["tag"] == "sol" for c in celler.values()) and not any(
+            (c["tek"] and "t" in c["tek"]) or c["rum"] == "utility" for c in celler.values()):
+        brud.append("solceller uden Tech-Core")
+    return brud
+
 
 # t: start (sek.), D: byggetid, ud: tid til at løfte dele af
 TRIN = [
@@ -89,7 +165,7 @@ SLUT = 72.5
 AFTEN = (64.5, SLUT)        # solen går fra eftermiddag til aften
 SOL_FRA, SOL_TIL = 15.0, 19.25
 KORT_TID = 63.5             # storyboardets kort: det store anlæg i dagslys
-KORT_OMRAADE = (-6.0, -3.0, 17.5, 13.5)
+KORT_OMRAADE = (-7.5, -7.5, 18.6, 14.9)
 
 TEKSTER = [
     (4.6, 10.6, "Start med ét modul"),
@@ -97,7 +173,7 @@ TEKSTER = [
     (16.4, 20.7, "Lameller giver skygge"),
     (21.6, 26.7, "Et soveværelse i haven"),
     (27.6, 32.7, "Skift tag, når du vil"),
-    (33.6, 37.7, "Grid 65"),
+    (33.6, 37.7, "Skygge og sol, side om side"),
     (38.6, 43.7, "Dyrk dine egne tomater"),
     (44.6, 49.7, "Lav om, når livet ændrer sig"),
     (50.6, 55.7, "Samme dele, nye muligheder"),
@@ -108,16 +184,16 @@ TEKSTER = [
 # fmt: off
 SCENER = [
     (0.0,  4.0,  "Tom plæne", "Sommereftermiddag i en have. Kameraet glider ind over plænen.", 3.0),
-    (4.0,  11.0, "Ét modul", "Jordskruerne skrues i, bundramme, gulv, søjler, remme og solpaneler falder på plads.", 10.5),
-    (11.0, 16.0, "Et dæk", "Ved siden af: skruer, bundramme og gulv. Et dæk uden tag, som kan bygges op senere.", 15.5),
-    (16.0, 21.0, "Lameller", "Dækket får søjler og lameller, og loungemøblerne dukker op.", 20.5),
-    (21.0, 27.0, "Sanctuary", "Kabinen sættes ind i solmodulet og bliver et soveværelse. Teknikvæg med udedel ved loungen.", 26.5),
-    (27.0, 33.0, "Skift tag", "Lamellerne over loungen skiftes til solceller, og et tredje modul med spisebord kommer til.", 32.5),
-    (33.0, 38.0, "Grid 65", "To lamelmoduler mod nord med cafébord og daybed. Nu er det Grid 65.", 37.6),
-    (38.0, 44.0, "Grow Core og orangeri", "Et Grow Core i hjørnet og et til ved siden af: ét orangeri uden glasvæg imellem.", 43.6),
-    (44.0, 50.0, "Lav om: én lang række", "Delene løfter sig og samler sig igen som en lang række med fronten mod syd.", 49.6),
-    (50.0, 56.0, "Lav om: U-form", "Samme moduler som en U om en lille gårdhave. Sanctuary og lounge drejer med.", 55.6),
-    (56.0, 64.5, "Alle modultyper", "Shelter, Work Core, Utility Core, teknikvæg og et dæk med plantekasser i gårdhaven.", 63.5),
+    (4.0,  11.0, "Ét modul", "Jordskruer, bundramme, gulv, søjler, remme og solpaneler falder på plads. Bagerst en teknikvæg med Tech-Core.", 10.5),
+    (11.0, 16.0, "Et soldæk", "Ved siden af: skruer, bundramme og gulv. Et soldæk uden tag med to liggestole og en parasol.", 15.5),
+    (16.0, 21.0, "Lameller", "Et tredje modul med lameller og lounge. Man går fra modul til modul over dækket.", 20.5),
+    (21.0, 27.0, "Sanctuary", "Det første modul bliver et soveværelse med døren ud til soldækket. Teknikvæggen flytter over til loungen.", 26.5),
+    (27.0, 33.0, "Skift tag", "Lamellerne over loungen skiftes til solceller, og et soldæk med spisebord kommer til bagved.", 32.5),
+    (33.0, 38.0, "Skygge og sol", "Et lamelmodul med cafébord og et soldæk med daybed mod nord.", 37.6),
+    (38.0, 44.0, "Grow Core og orangeri", "To Grow Cores bliver ét orangeri med døre ud til dækkene. Et dæk med plantekasser binder det sammen.", 43.6),
+    (44.0, 50.0, "Lav om: én lang række", "Delene løfter sig og samler sig igen: kabinerne på en række og et soldæk hele vejen langs fronten.", 49.6),
+    (50.0, 56.0, "Lav om: U-form", "Samme moduler som en U om en gårdhave af soldæk. Sanctuary og orangeri har døren ud til gården.", 55.6),
+    (56.0, 64.5, "Alle modultyper", "Shelter, Work Core, Utility Core, en teknikvæg mere og en soldæk-terrasse foran.", 63.5),
     (64.5, 72.5, "Aften", "Kameraet stiger op, solen går ned, og lyset tænder i kabinerne.", 72.0),
 ]
 # fmt: on
@@ -126,23 +202,24 @@ SCENER = [
 KAMERA = [
     (0.0, 2.6, 2.2, 22.0, 9.0, 236),
     (4.5, 1.85, 1.85, 11.5, 5.2, 228),
-    (11.0, 2.8, 1.85, 12.5, 5.6, 214),
-    (16.5, 3.7, 1.85, 12.5, 5.4, 204),
-    (22.0, 3.4, 1.85, 11.5, 4.6, 196),
-    (28.0, 5.0, 1.85, 14.5, 6.5, 190),
-    (34.0, 5.4, 3.4, 17.0, 8.0, 172),
-    (39.5, 5.4, 4.4, 16.5, 7.8, 132),
-    (43.5, 5.6, 4.8, 17.0, 8.5, 122),
-    (47.5, 7.0, 5.4, 21.0, 9.5, 168),
-    (53.0, 5.6, 5.4, 18.5, 9.2, 188),
-    (59.0, 5.6, 5.6, 23.5, 11.5, 198),
-    (64.5, 5.6, 5.6, 23.0, 12.0, 208),
-    (72.5, 5.6, 5.4, 12.0, 31.0, 236),
+    (11.0, 3.4, 1.85, 12.5, 5.6, 214),
+    (16.5, 5.0, 1.85, 14.5, 6.0, 204),
+    (22.0, 4.6, 2.0, 12.0, 5.0, 152),
+    (28.0, 5.0, 3.0, 15.5, 7.0, 162),
+    (34.0, 5.4, 4.6, 18.0, 8.5, 166),
+    (39.5, 4.6, 5.0, 17.0, 8.2, 200),
+    (43.5, 4.6, 5.0, 17.0, 8.5, 214),
+    (47.5, 5.55, 3.2, 21.0, 9.5, 192),
+    (53.0, 5.55, 5.2, 18.5, 9.2, 198),
+    (59.0, 5.6, 3.8, 23.5, 11.5, 204),
+    (64.5, 5.6, 3.8, 23.0, 12.0, 212),
+    (72.5, 5.6, 3.8, 12.0, 31.0, 236),
 ]
 
 # møbelsættenes hjem: celle og drejning, de er bygget i (verdenskoordinater i gg_indretning)
 HJEM = {"sov": ((0, 0), 0), "lounge": ((1, 0), 0), "spise": ((2, 0), 0), "cafe": ((2, 1), 0),
-        "daybed": ((2, 2), 0), "grow": ((1, 1), 1), "kontor": ((0, 0), 0), "atelier": ((0, 0), 0)}
+        "daybed": ((2, 2), 0), "grow": ((1, 1), 1), "kontor": ((0, 0), 0), "atelier": ((0, 0), 0),
+        "solseng": ((1, 0), 0)}
 
 # byggeorden: (start, slut) som andel af byggetiden, faldhøjde (m), varighed (s)
 ORDEN = {0: (0.00, 0.22, 1.9, 0.75), 1: (0.12, 0.28, 1.3, 0.5), 2: (0.20, 0.36, 1.3, 0.55), 3: (0.30, 0.48, 1.1, 0.55),
@@ -193,6 +270,35 @@ def atelier(coll, M, rng):
     G.punktlys("atelier_lys", 0.4, 2.6, ZG + 1.43, coll, 18)
 
 
+def solseng(coll, M, rng):
+    """Soldæk: to liggestole med hynder, sidebord med lanterne, parasol og krukker (bygget i celle (1,0))."""
+    z = ZG
+    for k, x in enumerate((4.8, 6.3)):
+        G.kasse(f"liggestol{k}", 0.68, 1.95, 0.26, M["teak"], x, 1.75, z, coll, 0.015)
+        G.kasse(f"liggestol_hynde{k}", 0.62, 1.3, 0.07, M["stof"], x, 1.42, z + 0.26, coll, 0.03)
+        G.kasse(f"liggestol_ryg{k}", 0.62, 0.68, 0.07, M["stof"], x, 2.33, z + 0.46, coll, 0.03,
+                rot=(math.radians(38), 0, 0))
+        G.kasse(f"liggestol_pude{k}", 0.42, 0.13, 0.26, M["puder"], x, 2.47, z + 0.56, coll, 0.06,
+                rot=(math.radians(-52), 0, rng.normal() * 0.08))
+        G.kasse(f"haandklaede{k}", 0.5, 0.36, 0.035, M["uld"] if k else M["stof_terra"], x + 0.02, 1.05, z + 0.33,
+                coll, 0.012, rotz=rng.normal() * 0.1)
+    G.cylinder("sidebord_sol", 0.22, 0.22, 0.03, M["teak"], 5.55, 2.25, z + 0.42, coll, 40)
+    G.cylinder("sidebord_sol_fod", 0.02, 0.02, 0.42, M["sort_metal"], 5.55, 2.25, z, coll)
+    G.cylinder("sol_karaffel", 0.045, 0.06, 0.24, M["glas"], 5.48, 2.2, z + 0.45, coll)
+    G.cylinder("sol_glas", 0.035, 0.03, 0.11, M["glas"], 5.65, 2.32, z + 0.45, coll, 24, lukket=False)
+    IND.lanterne("sol_lanterne", 5.62, 2.12, z + 0.45, coll, M, 0.22)
+    # parasol bag hovedenderne
+    G.cylinder("parasol_fod", 0.24, 0.26, 0.07, M["beton"], 5.55, 3.05, z, coll, 32)
+    G.cylinder("parasol_stang", 0.02, 0.02, 2.3, M["teak"], 5.55, 3.05, z, coll, 16)
+    G.cylinder("parasol_skaerm", 0.03, 1.35, 0.42, M["linned"], 5.55, 3.05, z + 1.92, coll, 48, lukket=False)
+    G.cylinder("parasol_skaerm_under", 0.03, 1.33, 0.41, M["linned"], 5.55, 3.05, z + 1.915, coll, 48, lukket=False)
+    # krukker i de forreste hjørner
+    G.cylinder("sol_krukke0", 0.31, 0.24, 0.62, M["krukke"], 7.05, 0.4, z, coll)
+    G.loevtrae("sol_oliven", 7.05, 0.4, 1.8, coll, M, rng, 2500, 0.035)
+    G.cylinder("sol_krukke1", 0.24, 0.19, 0.46, M["terracotta"], 4.05, 0.4, z, coll)
+    G.lavendel("sol_lavendel", 4.05, 0.4, z + 0.46, 0.45, coll, M, rng)
+
+
 def inventar_kilder(M, rng, foraelder):
     """Byg hvert møbelsæt én gang i sin hjemcelle og gem det som en samling til instanser."""
     kilder = {}
@@ -209,6 +315,7 @@ def inventar_kilder(M, rng, foraelder):
     IND.grow(ny("grow"), M, rng)
     kontor(ny("kontor"), M, rng)
     atelier(ny("atelier"), M, rng)
+    solseng(ny("solseng"), M, rng)
     # lamelrummet deles i cafébordet (2,1) og daybed (2,2)
     tmp = ny("cafe")
     IND.lamelrum(tmp, M, rng)
@@ -382,6 +489,9 @@ def byg_tidslinje(maal, lib, inv, pk, coll):
     alle = []
     for n, tr in enumerate(TRIN):
         t = tr["t"]
+        brud = regler(tr["celler"])
+        if brud:
+            raise SystemExit(f"Trin {n} bryder reglerne: " + "; ".join(brud))
         nye = trin_dele(maal, tr["celler"], pk)
         grp = {}
         for navn, mat, kat in nye:
@@ -524,7 +634,7 @@ def omgivelser(coll, M, rng):
         a = rng.random() * 2 * math.pi
         d = 15 + rng.random() * 9
         x, y = 5.5 + math.sin(a) * d, 5.0 + math.cos(a) * d
-        if -7 < x < 21 and -3.5 < y < 14.5:
+        if -8 < x < 19.5 and -8 < y < 15.5:
             continue
         G.instans(f"busk{k}", buske[k % 4], tc, x, y, 0, rng.random() * 6.28, 0.7 + rng.random() * 0.9)
         k += 1

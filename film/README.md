@@ -59,6 +59,11 @@ modultyper og bliver lavet om undervejs (en lang række, en U om en gårdhave). 
 byggesæt: skruer, bundramme, gulv, søjler, remme, tag, kabiner og til sidst møbler og planter. Korte
 tekster lægges på, når filmen samles, og den slutter i aftenlys.
 
+Alle trin følger tre regler, som `regler()` i `byg_scene.py` tjekker, hver gang scenen bygges:
+man kan gå mellem alle åbne moduler uden at træde ned på græsset, Sanctuary (og Grow Core, Work
+Core og Shelter) har døren ud til et soldæk eller et andet åbent modul, og hvor der er solceller,
+er der også en Tech-Core.
+
 ```bash
 blender -b -P film/render_film.py -- --scene byg_scene --kvalitet fuld
 ```
