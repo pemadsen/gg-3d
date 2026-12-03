@@ -1,0 +1,4 @@
+film/__pycache__/
+film/render_*/
+*.blend
+*.blend1
