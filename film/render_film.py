@@ -11,6 +11,7 @@ Brug (fra mappen med repoet):
 Scriptet:
   * bygger scenen med gg65_scene.py (eller åbner --blend <fil>, hvis du har gemt en),
   * bruger automatisk grafikkortet: OptiX/CUDA (NVIDIA), HIP (AMD), oneAPI (Intel) eller Metal (Mac),
+    og stopper med en forklaring, hvis der ikke findes et (undtagen ved preview eller med --tillad-cpu),
   * gemmer hvert billede som PNG i film/render_<kvalitet>/ og springer billeder over, der allerede findes -
     så kan en afbrudt rendering bare startes igen, og flere computere kan dele arbejdet,
   * samler til sidst billederne til film/garden_grid_65_<kvalitet>.mp4 med Blenders egen video-encoder.
@@ -125,7 +126,15 @@ def main():
             import gg65_scene
             gg65_scene.main()
         sc = bpy.context.scene
-        print("Render-enhed:", brug_gpu(sc))
+        enhed = brug_gpu(sc)
+        print("Render-enhed:", enhed)
+        if sc.cycles.device != "GPU" and kval != "preview" and "--tillad-cpu" not in a:
+            print("\nSTOP: Intet understøttet grafikkort fundet, og på CPU tager filmen flere døgn.\n"
+                  "  * Opdatér grafikkortdriveren (NVIDIA: nyeste Studio- eller Game Ready-driver) og prøv igen.\n"
+                  "  * Tjek i Blender under Edit > Preferences > System > Cycles Render Devices,\n"
+                  "    at dit kort står under OptiX, CUDA, HIP eller oneAPI.\n"
+                  "  * Vil du alligevel rendere på CPU, så tilføj --tillad-cpu.\n")
+            sys.exit(1)
         sc.render.resolution_x, sc.render.resolution_y = rx, ry
         sc.render.resolution_percentage = 100
         sc.cycles.samples = int(arg(a, "--spp", spp))

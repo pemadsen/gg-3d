@@ -28,7 +28,11 @@ blender -b -P film/render_film.py -- --kvalitet fuld
 ```
 
 Scriptet finder selv grafikkortet (OptiX/CUDA, HIP, oneAPI eller Metal), gemmer billederne i
-`film/render_fuld/` og samler dem til `film/garden_grid_65_fuld.mp4`.
+`film/render_fuld/` og samler dem til `film/garden_grid_65_fuld.mp4` (1920×1080, 25 billeder/s).
+Finder det intet grafikkort, stopper det med en forklaring i stedet for at rendere i flere døgn på CPU
+(tilføj `--tillad-cpu`, hvis du alligevel vil).
+
+* **Højere opløsning:** `--kvalitet 4k` (3840×2160, ca. 4 gange så lang tid) eller fx `--opl 2560x1440`.
 
 * **Afbrudt?** Kør samme kommando igen – færdige billeder springes over.
 * **To computere?** Start kommandoen på begge (fx PC og Mac mini) med samme `render_fuld`-mappe
