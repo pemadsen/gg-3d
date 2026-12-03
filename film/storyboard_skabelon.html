@@ -1,0 +1,222 @@
+<title>__TITEL__ storyboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a shot sheet handed from the film crew to the client
+   IDEA a printed storyboard pad: numbered frames with timing notes, pinned next to the location plan
+   PICTURE the aerial plan of the site with the camera route, numbered stations and view arrows
+   COLOUR white sheet / charcoal night, ink, corten orange for walking, sky blue for the drone
+   TYPE Barlow Condensed 700 + Barlow
+   LAYOUT laptop: title row with figures, timeline strip, sticky plan left and frames right; phone: title, plan, strip, frames */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#131513);--ink:light-dark(#17191a,#eceeea);--mute:light-dark(#5b605c,#a3a9a3);--line:light-dark(#dcdfdb,#2d312d);--panel:light-dark(#f4f5f2,#1b1e1b);--gaa:light-dark(#b9521c,#ec7a3c);--drone:light-dark(#2468b4,#62a6f0);--mark:light-dark(#17191a,#f4f5f0);--markink:light-dark(#ffffff,#131513)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+header{padding-block:clamp(24px,3.5vw,48px) 18px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 40px}
+h1{font:700 clamp(36px,5vw,52px)/1.02 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0}
+.under{color:var(--mute);margin:6px 0 0}
+.tal{display:flex;flex-wrap:wrap;gap:8px 28px}
+.tal div{display:flex;flex-direction:column}
+.tal b{font:700 30px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.tal span{color:var(--mute);font-size:14px}
+.strip{margin-top:22px}
+.bar{display:flex;height:40px;border-radius:6px;overflow:hidden;gap:2px}
+.bar button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 15px "Barlow Condensed",sans-serif;color:#fff;background:var(--gaa);transition:filter .15s}
+.bar button.drone{background:var(--drone)}
+.bar button:hover,.bar button.aktiv{filter:brightness(1.2) saturate(1.1)}
+.bar button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.akse{position:relative;height:20px;font-size:13px;color:var(--mute)}
+.akse span{position:absolute;top:3px;transform:translateX(-50%);white-space:nowrap}
+.forklar{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--mute);margin-top:4px}
+.forklar i{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:7px;background:var(--gaa)}
+.forklar i.d{background:repeating-linear-gradient(90deg,var(--drone) 0 6px,transparent 6px 10px)}
+main{padding-block:20px 48px}
+.ark{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+.kortboks{position:relative;border-radius:8px;overflow:hidden;background:var(--panel)}
+.kortboks svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.kortboks svg text{font:600 13px Barlow,sans-serif;paint-order:stroke;stroke:rgba(0,0,0,.55);stroke-width:3px;fill:#fff}
+.kortboks svg .nr{font:700 14px "Barlow Condensed",sans-serif;stroke:none;fill:var(--markink)}
+.st{cursor:pointer}
+.st circle{fill:var(--mark);stroke:#fff;stroke-width:2}
+.st.aktiv circle{fill:var(--gaa)}
+.st.drone.aktiv circle{fill:var(--drone)}
+.st.aktiv .nr{fill:#fff}
+.kortnote{font-size:14px;color:var(--mute);margin:8px 0 0}
+.paneler{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.scene{scroll-margin-top:16px;border-radius:8px;transition:box-shadow .2s}
+.scene.aktiv{box-shadow:0 0 0 3px var(--gaa)}
+.scene.drone.aktiv{box-shadow:0 0 0 3px var(--drone)}
+.ramme{position:relative;aspect-ratio:16/9;border-radius:8px 8px 0 0;overflow:hidden;background:var(--panel)}
+.ramme img{width:100%;height:100%;object-fit:cover;display:block}
+.ramme b{position:absolute;left:0;top:0;min-width:46px;padding:4px 10px;font:700 26px/1 "Barlow Condensed",sans-serif;color:#fff;background:var(--gaa);border-bottom-right-radius:8px;text-align:center}
+.drone .ramme b{background:var(--drone)}
+.tekst{padding:12px 14px 14px;background:var(--panel);border-radius:0 0 8px 8px}
+.linje{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;align-items:baseline}
+.scene h2{font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0}
+.tid{font-size:14px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.scene p{margin:6px 0 0}
+.kamera{font-size:14px;color:var(--mute);margin-top:6px}
+footer{border-top:1px solid var(--line);padding-block:20px 36px;color:var(--mute);font-size:14px}
+footer code{font-size:13px;overflow-wrap:anywhere;color:var(--ink)}
+@media(min-width:760px){.paneler{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1080px){.ark{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.kortsoejle{position:sticky;top:16px}}
+@media(prefers-reduced-motion:reduce){.bar button,.scene{transition:none}}
+</style>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="titel">__TITEL__ storyboard</h1>
+      <p class="under" id="under">Scenerne i filmen og kameraets rute rundt på grunden.</p>
+    </div>
+    <div class="tal" id="tal"></div>
+  </div>
+  <div class="strip">
+    <div class="bar" id="bar" role="list"></div>
+    <div class="akse" id="akse"></div>
+    <div class="forklar"><span><i></i>Til fods i øjenhøjde</span><span><i class="d"></i>Drone</span><span>Klik på en scene for at finde den på kortet</span></div>
+  </div>
+</div></header>
+
+<main class="band"><div class="wrap ark">
+  <div class="kortsoejle">
+    <div class="kortboks" id="kortboks"><svg id="kort" aria-label="Kort over grunden set oppefra med kameraets rute"></svg></div>
+    <p class="kortnote" id="kortnote">Nord er opad. Pilene viser, hvor kameraet kigger.</p>
+  </div>
+  <div class="paneler" id="paneler"></div>
+</div></main>
+
+<footer class="band"><div class="wrap" id="fod">
+  Lavet med <code>film/storyboard.py</code>. Ret scener og tekster i <code>SCENER</code> i <code>film/gg_kamera.py</code>, og lav et nyt storyboard med
+  <code>blender -b -P film/storyboard.py</code>.
+</div></footer>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mmss = t => { const s = Math.round(t); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const HOEJ = D.oje + 1.2;                        // over dette er kameraet en drone
+const erDrone = sc => sc.kam[2] > HOEJ;
+const skeer = D.scener;
+
+const fodTekst = (sc) => erDrone(sc)
+  ? 'Drone, ' + Math.round(sc.kam[2]) + ' m oppe'
+  : 'Til fods i øjenhøjde';
+
+document.getElementById('tal').innerHTML = [
+  [mmss(D.laengde), 'min film'],
+  [skeer.length, 'scener'],
+  [D.opl[0] + '×' + D.opl[1], Math.round(D.fps) + ' billeder/s'],
+].map(([v, l]) => '<div><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('');
+
+// tidslinje
+const bar = document.getElementById('bar');
+bar.innerHTML = skeer.map(sc => '<button role="listitem" data-nr="' + sc.nr + '" class="' + (erDrone(sc) ? 'drone' : '') +
+  '" style="flex:' + Math.max(0.4, sc.slut - sc.start) + '" title="' + esc(sc.nr + '. ' + sc.titel + ' (' + mmss(sc.start) + '–' + mmss(sc.slut) + ')') +
+  '" aria-label="' + esc('Scene ' + sc.nr + ': ' + sc.titel) + '">' + sc.nr + '</button>').join('');
+const akse = document.getElementById('akse');
+const skridt = D.laengde > 150 ? 30 : D.laengde > 60 ? 10 : 5;
+let ak = '';
+for (let t = 0; t <= D.laengde + 0.01; t += skridt) {
+  const pct = t / D.laengde * 100;
+  if (pct > 2 && pct < 97) ak += '<span style="left:' + pct + '%">' + mmss(t) + '</span>';
+}
+akse.innerHTML = ak;
+
+// scenekort
+document.getElementById('paneler').innerHTML = skeer.map(sc =>
+  '<article class="scene' + (erDrone(sc) ? ' drone' : '') + '" id="scene-' + sc.nr + '" data-nr="' + sc.nr + '">' +
+  '<div class="ramme"><img alt="' + esc('Scene ' + sc.nr + ': ' + sc.titel) + '" src="' + sc.billede + '"><b>' + sc.nr + '</b></div>' +
+  '<div class="tekst"><div class="linje"><h2>' + esc(sc.titel) + '</h2><span class="tid">' + mmss(sc.start) + '–' + mmss(sc.slut) +
+  ', ' + Math.round(sc.slut - sc.start) + ' sek.</span></div>' +
+  (sc.tekst ? '<p>' + esc(sc.tekst) + '</p>' : '') +
+  '<div class="kamera">' + esc(fodTekst(sc)) + (sc.kilde === 'skitse' ? ', skitse' : '') + '</div></div></article>'
+).join('');
+
+// kort
+const K = D.kort, svg = document.getElementById('kort'), boks = document.getElementById('kortboks');
+boks.style.aspectRatio = K.w + ' / ' + K.h;
+let aktiv = 0;
+const tegn = () => {
+  const W = boks.clientWidth, H = boks.clientHeight;
+  if (!W || !H) return;
+  const px = x => (x - K.x0) / (K.x1 - K.x0) * W;
+  const py = y => (K.y1 - y) / (K.y1 - K.y0) * H;
+  const stykker = [];
+  let cur = null;
+  for (const p of D.rute) {
+    const d = p[2] > HOEJ;
+    if (!cur || cur.d !== d) { if (cur) cur.pts.push(p); cur = {d, pts: cur ? [cur.pts[cur.pts.length - 1]] : []}; stykker.push(cur); }
+    cur.pts.push(p);
+  }
+  const linje = st => st.pts.map(p => px(p[0]).toFixed(1) + ',' + py(p[1]).toFixed(1)).join(' ');
+  const m5 = 5 / (K.x1 - K.x0) * W;
+  let s = '<defs><marker id="pil" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker></defs>';
+  s += '<image href="' + K.billede + '" x="0" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="none"/>';
+  for (const st of stykker) {
+    s += '<polyline points="' + linje(st) + '" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>';
+    s += '<polyline points="' + linje(st) + '" fill="none" style="stroke:var(' + (st.d ? '--drone' : '--gaa') + ')" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"' + (st.d ? ' stroke-dasharray="8 6"' : '') + '/>';
+  }
+  const start = D.rute[0];
+  s += '<text x="' + (px(start[0]) + 12) + '" y="' + (py(start[1]) + 5) + '">Start</text>';
+  // scener, der står samme sted (fx flere i samme rum), vifter ud med en tynd streg til deres plads
+  const placeret = [];
+  for (const sc of skeer) {
+    const x0 = px(sc.kam[0]), y0 = py(sc.kam[1]);
+    let x = x0, y = y0;
+    for (let k = 0; k < 24 && placeret.some(q => Math.hypot(q[0] - x, q[1] - y) < 26); k++) {
+      const v = -Math.PI / 2 + k * Math.PI / 3, r = 28 * (1 + Math.floor(k / 6));
+      x = x0 + Math.cos(v) * r; y = y0 + Math.sin(v) * r;
+    }
+    placeret.push([x, y]);
+    if (x !== x0 || y !== y0) s += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + x + '" y2="' + y + '" stroke="#fff" stroke-width="1.5"/><circle cx="' + x0 + '" cy="' + y0 + '" r="3" fill="#fff"/>';
+    sc._xy = [x, y];
+  }
+  for (const sc of skeer) {
+    const [x, y] = sc._xy;
+    let dx = px(sc.maal[0]) - px(sc.kam[0]), dy = py(sc.maal[1]) - py(sc.kam[1]);
+    const l = Math.hypot(dx, dy) || 1, pl = Math.min(38, Math.max(24, W / 22));
+    dx = dx / l; dy = dy / l;
+    const d = erDrone(sc);
+    s += '<g class="st' + (d ? ' drone' : '') + (sc.nr === aktiv ? ' aktiv' : '') + '" data-nr="' + sc.nr + '" tabindex="0" role="button" aria-label="' + esc('Scene ' + sc.nr + ': ' + sc.titel) + '">' +
+      '<line x1="' + (x + dx * 12) + '" y1="' + (y + dy * 12) + '" x2="' + (x + dx * pl) + '" y2="' + (y + dy * pl) + '" stroke="#fff" stroke-width="2.5" marker-end="url(#pil)"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + (sc.nr === aktiv ? 14 : 12) + '"/>' +
+      '<text class="nr" x="' + x + '" y="' + (y + 5) + '" text-anchor="middle">' + sc.nr + '</text>' +
+      (d ? '<text x="' + (x - dx * 18 + (dx > 0 ? -6 : 6)) + '" y="' + (y - dy * 18 + 5) + '" text-anchor="' + (dx > 0 ? 'end' : 'start') + '">' + Math.round(sc.kam[2]) + ' m</text>' : '') +
+      '</g>';
+  }
+  // nordpil og målestok
+  s += '<g transform="translate(' + (W - 26) + ',30)"><path d="M0 -16L7 6L0 1L-7 6z" fill="#fff" stroke="rgba(0,0,0,.5)"/><text x="0" y="22" text-anchor="middle">N</text></g>';
+  s += '<g transform="translate(14,' + (H - 16) + ')"><rect x="0" y="-4" width="' + m5 + '" height="5" fill="#fff" stroke="rgba(0,0,0,.5)"/><text x="' + (m5 + 8) + '" y="2">5 m</text></g>';
+  svg.innerHTML = s;
+};
+const ro = new ResizeObserver(tegn);
+ro.observe(boks);
+
+const vaelg = (nr, rul) => {
+  aktiv = nr;
+  svg.querySelectorAll('.st').forEach(g => {
+    const on = +g.dataset.nr === nr;
+    g.classList.toggle('aktiv', on);
+    g.querySelector('circle').setAttribute('r', on ? 14 : 12);
+    if (on) g.parentNode.appendChild(g);           // øverst, så nummeret ikke dækkes
+  });
+  document.querySelectorAll('.scene').forEach(el => el.classList.toggle('aktiv', +el.dataset.nr === nr));
+  bar.querySelectorAll('button').forEach(el => el.classList.toggle('aktiv', +el.dataset.nr === nr));
+  if (rul) document.getElementById('scene-' + nr).scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest'});
+};
+bar.addEventListener('click', e => { const b = e.target.closest('button'); if (b) vaelg(+b.dataset.nr, true); });
+svg.addEventListener('click', e => { const g = e.target.closest('.st'); if (g) vaelg(+g.dataset.nr, true); });
+svg.addEventListener('keydown', e => { const g = e.target.closest('.st'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); vaelg(+g.dataset.nr, true); } });
+document.getElementById('paneler').addEventListener('click', e => { const a = e.target.closest('.scene'); if (a) vaelg(+a.dataset.nr, false); });
+document.getElementById('paneler').addEventListener('mouseover', e => { const a = e.target.closest('.scene'); if (a && +a.dataset.nr !== aktiv) vaelg(+a.dataset.nr, false); });
+document.getElementById('under').textContent = 'Scenerne i filmen og kameraets rute rundt på grunden. Lavet ' + D.dato + '.';
+}
+</script>

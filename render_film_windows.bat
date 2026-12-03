@@ -23,10 +23,12 @@ echo   2  Hele filmen i 1080p  (anbefalet, ca. 3-5 timer på RTX 4080)
 echo   3  Hele filmen i 1440p  (ca. 5-9 timer)
 echo   4  Hele filmen i 4K     (ca. 12-20 timer)
 echo   5  Saml færdige 1080p-billeder til video igen
-echo   6  Afslut
+echo   6  Lav storyboard (et billede pr. scene + kort, ca. 1-2 min)
+echo   7  Afslut
 echo.
-choice /c 123456 /n /m "  Tast 1-6: "
-if errorlevel 6 goto :eof
+choice /c 1234567 /n /m "  Tast 1-7: "
+if errorlevel 7 goto :eof
+if errorlevel 6 goto storyboard
 if errorlevel 5 goto video
 if errorlevel 4 goto k4
 if errorlevel 3 goto qhd
@@ -51,6 +53,11 @@ goto faerdig
 
 :video
 "%BLENDER%" -b -P film\render_film.py -- --kvalitet fuld --kun-video
+goto faerdig
+
+:storyboard
+"%BLENDER%" -b -P film\storyboard.py
+if exist "film\storyboard\storyboard.html" start "" "film\storyboard\storyboard.html"
 goto faerdig
 
 :faerdig

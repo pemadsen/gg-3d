@@ -18,6 +18,8 @@ konfiguratoren (`byg()` i `index.html`): Grid 65 plus en Grow Core i den indre v
 | `gg_indretning.py` | Huset, haven, Sanctuary, lounge, spiseplads, lamelmoduler og Grow Core |
 | `gg_kamera.py` | Kamerastien (gåtur + drone) med skridt, eksponering og brændvidde |
 | `render_film.py` | Renderer filmen på GPU og samler den til MP4 |
+| `storyboard.py` | Laver et storyboard: billede pr. scene, tidslinje og kort med kameraets rute |
+| `storyboard_skabelon.html` | Siden, storyboardet fyldes ind i |
 
 ## Render filmen på din PC (anbefalet: NVIDIA-grafikkort)
 
@@ -44,10 +46,26 @@ Finder det intet grafikkort, stopper det med en forklaring i stedet for at rende
   (fx på et delt drev) – de tager hver sine billeder. Saml til sidst med `--kun-video`.
 * **Hurtig prøve:** `--kvalitet preview` (960×540) eller et udsnit med `--fra 1 --til 250`.
 * **Færre/flere samples:** `--spp 160` for endnu renere billeder (standard 96 i fuld kvalitet; denoiseren klarer resten).
-* **Tid:** ca. 1.860 billeder. På et NVIDIA RTX-kort typisk 10-20 sekunder pr. billede i fuld kvalitet, dvs. en nats rendering.
+* **Tid:** ca. 1.860 billeder. Målt på et RTX 4080: ca. 5 sekunder pr. billede i 1080p, dvs. 2½–3 timer.
 
 På Windows ligger Blender typisk i `C:\Program Files\Blender Foundation\Blender 5.0\blender.exe`;
 brug den fulde sti i stedet for `blender`.
+
+## Storyboard
+
+Før en ny film renderes, kan du få et storyboard: ét billede pr. scene med tid og beskrivelse, en
+tidslinje og et kort set oppefra med kameraets rute, nummererede scener og pile for kigge-retningen.
+
+```bash
+blender -b -P film/storyboard.py
+```
+
+På Windows: dobbeltklik på `render_film_windows.bat` og vælg 6. Resultatet er én side,
+`film/storyboard/storyboard.html`, som åbner i browseren og kan sendes videre.
+
+* **Scener og tekster:** `SCENER` i `gg_kamera.py` – (start, slut, titel, beskrivelse, sekund for billedet).
+* **Brug billeder fra en færdig render** i stedet for skitser: `--fra-mappe film/render_preview`.
+* **Skarpere skitser:** `--opl 1280x720 --spp 32` (standard 960×540, 24 samples).
 
 ## Åbn og redigér scenen i Blender
 

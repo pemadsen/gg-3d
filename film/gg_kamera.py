@@ -64,6 +64,28 @@ STI = [
 # fmt: on
 GANG_SLUT = 57.5      # hovedbevægelse (skridt) til og med dette sekund
 
+TITEL = "Garden Grid 65"
+
+# Scener til storyboardet (film/storyboard.py): (start, slut, titel, beskrivelse[, sekund for billedet]).
+# Uden det sidste tal bruges midten af scenen.
+# fmt: off
+SCENER = [
+    (0.0,  6.2,  "Stuen", "Vi står inde i huset og kigger ud gennem den åbne skydedør. Anlægget ligger i haven med lyset tændt i Sanctuary.", 2.5),
+    (6.2,  14.0, "Terrassen", "Ud på terrassen. Hele anlægget kommer til syne: Sanctuary, lounge, spiseplads og lameller.", 9.0),
+    (14.0, 17.6, "Trædestenene", "Over plænen ad trædestenene mod den åbne glasdør i Sanctuary.", 15.6),
+    (17.6, 23.2, "Sanctuary: sengen", "Ind i soveværelset. Sengen med puder og tæppe, sengelamper og kunst over sengegavlen.", 20.0),
+    (23.2, 27.0, "Sanctuary: hylder og læsestol", "Blikket går forbi bogreolen og læsestolen til gardinerne og planterne.", 23.8),
+    (27.0, 29.0, "Ud igen", "Vi vender om og kigger ud gennem døren mod huset, inden vi går ud.", 27.4),
+    (29.0, 34.5, "Loungen", "Langs loungen med sofa, lænestole, sofabord og lanterne.", 31.8),
+    (34.5, 39.2, "Op på dækket", "Op ad trinnet til spisepladsen med det dækkede bord.", 37.0),
+    (39.2, 44.6, "Under lamellerne", "Forbi spisebordet og ind under lamelmodulerne med daybed og cafébord.", 41.5),
+    (44.6, 52.8, "Grow Core", "Ind i drivhuset: tomater, krydderurter, figen og hængeplanter i fuldt sollys.", 48.0),
+    (52.8, 57.0, "Ud på dækkanten", "Vi vender om, går ud under lamellerne og kigger ud over haven mod øst.", 56.0),
+    (57.0, 65.0, "Dronen letter", "Kameraet løfter sig over staudebedet og drejer tilbage mod anlægget.", 62.0),
+    (65.0, 74.5, "Overblik", "Højt over haven: hele Grid 65 med Grow Core, huset og skovbrynet.", 72.0),
+]
+# fmt: on
+
 
 def _fcurves(ob):
     ad = ob.animation_data
