@@ -27,7 +27,7 @@ if HER not in sys.path:
 KVALITET = {
     #            opløsning      samples  støjgrænse
     "preview": ((960, 540), 24, 0.05),
-    "fuld":    ((1920, 1080), 160, 0.015),
+    "fuld":    ((1920, 1080), 96, 0.02),
     "4k":      ((3840, 2160), 128, 0.02),
 }
 
@@ -115,7 +115,7 @@ def main():
     if arg(a, "--opl"):                                  # fx --opl 1280x720
         rx, ry = (int(v) for v in arg(a, "--opl").lower().split("x"))
     mappe = os.path.abspath(arg(a, "--ud", os.path.join(HER, f"render_{kval}")))
-    mp4 = os.path.join(HER, f"garden_grid_65_{kval}.mp4")
+    mp4 = os.path.abspath(arg(a, "--mp4", os.path.join(HER, f"garden_grid_65_{kval}.mp4")))
     os.makedirs(mappe, exist_ok=True)
     if "--kun-video" not in a:
         blend = arg(a, "--blend")

@@ -34,7 +34,8 @@ Scriptet finder selv grafikkortet (OptiX/CUDA, HIP, oneAPI eller Metal), gemmer 
 * **To computere?** Start kommandoen på begge (fx PC og Mac mini) med samme `render_fuld`-mappe
   (fx på et delt drev) – de tager hver sine billeder. Saml til sidst med `--kun-video`.
 * **Hurtig prøve:** `--kvalitet preview` (960×540) eller et udsnit med `--fra 1 --til 250`.
-* **Færre/flere samples:** `--spp 96` (standard 160 i fuld kvalitet; denoiseren klarer resten).
+* **Færre/flere samples:** `--spp 160` for endnu renere billeder (standard 96 i fuld kvalitet; denoiseren klarer resten).
+* **Tid:** ca. 1.860 billeder. På et NVIDIA RTX-kort typisk 10-20 sekunder pr. billede i fuld kvalitet, dvs. en nats rendering.
 
 På Windows ligger Blender typisk i `C:\Program Files\Blender Foundation\Blender 5.0\blender.exe`;
 brug den fulde sti i stedet for `blender`.

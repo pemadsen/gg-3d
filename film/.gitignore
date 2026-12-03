@@ -1,4 +1,5 @@
-film/__pycache__/
-film/render_*/
+__pycache__/
+render_*/
 *.blend
 *.blend1
+*.mp4
