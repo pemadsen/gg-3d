@@ -394,13 +394,13 @@ def blomsterbed(navn, x0, y0, x1, y1, coll, M, rng, taethed=55, hoejde=(0.35, 0.
     ys = y0 + (y1 - y0) * rng.random(n)
     hs = hoejde[0] + (hoejde[1] - hoejde[0]) * rng.random(n)
     # bladmasse
-    centre = [(xs[k], ys[k], hs[k] * 0.3) for k in range(n)]
-    radier = [(0.18, 0.18, hs[k] * 0.3) for k in range(n)]
-    V, Fc, var = blad_geo(n * 60, centre, radier, 0.05, rng, op_bias=0.5)
+    centre = [(xs[k], ys[k], hs[k] * 0.3) for k in range(n)] + [(xs[k], ys[k], hs[k] * 0.62) for k in range(n)]
+    radier = [(0.18, 0.18, hs[k] * 0.3) for k in range(n)] + [(0.07, 0.07, hs[k] * 0.22) for k in range(n)]
+    V, Fc, var = blad_geo(n * 90, centre, radier, 0.05, rng, op_bias=0.5)
     mesh_obj(navn + "_blade", V, Fc, coll, M["bladfrodig"], attrs={"bladvar": var})
     # stængler og blomsterhoveder
     par = [((xs[k], ys[k], 0.05), (xs[k] + rng.normal() * 0.05, ys[k] + rng.normal() * 0.05, hs[k])) for k in range(n)]
-    P, F = staengler(par, 0.004)
+    P, F = staengler(par, 0.0065)
     mesh_obj(navn + "_staengler", P, F, coll, M["bladfrodig"], glat=True)
     hoveder_c = [p[1] for p in par]
     # hvert hoved: en lille klynge af kronblade i en flad skive

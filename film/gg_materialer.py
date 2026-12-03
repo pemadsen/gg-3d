@@ -565,6 +565,33 @@ def mat_fliser(navn="Flise", farve=(0.36, 0.35, 0.33), fliser=(0.6, 0.6)):
     return m
 
 
+def mat_jute(navn="Jutetaeppe", farve=(0.42, 0.33, 0.22)):
+    """Vævet tæppe: fine riller i to retninger, en bort og lidt farvevariation."""
+    m, t = nyt_mat(navn)
+    v = t.coord("Object")
+    w1 = t.node("ShaderNodeTexWave")
+    w1.inputs["Scale"].default_value = 90.0
+    w1.wave_profile = "SAW"
+    t.link(v, w1.inputs["Vector"])
+    w2 = t.node("ShaderNodeTexWave")
+    w2.inputs["Scale"].default_value = 90.0
+    w2.bands_direction = "Y"
+    t.link(v, w2.inputs["Vector"])
+    vaev = t.node("ShaderNodeMath", operation="MULTIPLY")
+    t.link(w1.outputs["Fac"], vaev.inputs[0])
+    t.link(w2.outputs["Fac"], vaev.inputs[1])
+    nz = t.noise(v, 6.0, 4, 0.5)
+    f = t.ramp(nz.outputs["Fac"], [(0.3, tuple(c * 0.85 for c in farve)), (0.7, tuple(min(1, c * 1.15) for c in farve))])
+    vr = t.ramp(vaev.outputs[0], [(0.0, (0.75, 0.75, 0.75)), (1.0, (1.1, 1.1, 1.1))])
+    farve_ud = t.mix(f.outputs["Color"], vr.outputs["Color"], 1.0, "MULTIPLY")
+    b = t.bsdf(**{"Roughness": 1.0, "Sheen Weight": 0.4})
+    t.link(farve_ud, b.inputs["Base Color"])
+    bu = t.bump(vaev.outputs[0], 0.6, 0.002)
+    t.link(bu.outputs["Normal"], b.inputs["Normal"])
+    t.ud(b.outputs["BSDF"])
+    return m
+
+
 def mat_rattan():
     m, t = nyt_mat("Rattan")
     v = t.coord("Object", (1, 1, 1))
@@ -672,7 +699,7 @@ def alle_materialer():
         "stof_terra": mat_stof("Stof_terra", srgb(0xb0664a)), "stof_okker": mat_stof("Stof_okker", srgb(0xc89a4a)),
         "linned": mat_stof("Linned", srgb(0xece6da)), "uld": mat_stof("Uld_plaid", srgb(0x9c8f7a)),
         "teak": mat_teak(), "taeppe": mat_stof("Taeppe", srgb(0xbdb6a6)),
-        "taeppe_moenster": mat_maleri("Taeppe_moenster", [srgb(0xc8b8a0), srgb(0x9a6a50), srgb(0xd8ccb8), srgb(0x5a6a7a)], 3.0, 2.0),
+        "taeppe_moenster": mat_jute("Jutetaeppe"), "taeppe_lyst": mat_jute("Uldtaeppe_lyst", (0.62, 0.58, 0.5)),
         "krukke": mat_simpel("Krukke", srgb(0x3d3b38), 0.75),
         "keramik": mat_tilfaeldig_farve("Keramik", [srgb(0xe8e0d0), srgb(0x6a7a6a), srgb(0xb07050), srgb(0x2e3a44)], 0.35),
         "boeger": mat_tilfaeldig_farve("Boeger", [srgb(0x8a3a2a), srgb(0x2a4a6a), srgb(0xd8c8a0), srgb(0x3a5a3a),

@@ -321,7 +321,7 @@ def sanctuary(coll, M, rng):
     """
     z = ZG
     # tæppe og dobbeltseng med hovedgærde mod skillevæggen
-    G.kasse("sov_taeppe", 2.3, 2.6, 0.012, M["taeppe_moenster"], 2.15, 1.65, z, coll, 0.004)
+    G.kasse("sov_taeppe", 2.3, 2.6, 0.012, M["taeppe_lyst"], 2.15, 1.65, z, coll, 0.004)
     bx, by0, by1 = 2.15, 0.92, 2.93
     G.kasse("seng_ramme", 1.70, 2.0, 0.28, M["teak"], bx, (by0 + by1) / 2, z, coll, 0.015)
     G.kasse("seng_madras", 1.60, 1.95, 0.22, M["linned"], bx, (by0 + by1) / 2 + 0.01, z + 0.28, coll, 0.05)
@@ -430,7 +430,6 @@ def lounge(coll, M, rng):
             G.stueplante("lounge_figen", x, y, z + s * 0.9, 1.3, coll, M, rng)
         else:
             G.busk(f"lounge_busk{k}", x, y, z + s * 0.8, s * 0.75, coll, M["bladfrodig"], rng, 3200, 0.045)
-            G.blomsterbed(f"lounge_blomst{k}", x - 0.2, y - 0.2, x + 0.2, y + 0.2, coll, M, rng, 60, (s + 0.4, s + 0.65))
     # hængeplanter fra remmen foran
     for k, x in enumerate((4.5, 6.6)):
         G.cylinder(f"lounge_ophaeng{k}", 0.002, 0.002, 0.6, M["sort_metal"], x, 0.25, 2.55 - 0.6, coll)
@@ -510,7 +509,6 @@ def lamelrum(coll, M, rng):
             G.prydgraes(f"lamel_graes{k}", x, y, z + s * 0.9, 0.95, coll, M, rng)
         else:
             G.busk(f"lamel_busk{k}", x, y, z + s * 0.8, s * 0.7, coll, M["bladfrodig"], rng, 3000, 0.045)
-            G.blomsterbed(f"lamel_blomst{k}", x - 0.2, y - 0.2, x + 0.2, y + 0.2, coll, M, rng, 60, (s + 0.4, s + 0.6))
 
 
 # --- Grow Core ------------------------------------------------------------------------------
