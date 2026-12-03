@@ -205,8 +205,8 @@ KAMERA = [
     (11.0, 3.4, 1.85, 12.5, 5.6, 214),
     (16.5, 5.0, 1.85, 14.5, 6.0, 204),
     (22.0, 4.6, 2.0, 12.0, 5.0, 152),
-    (28.0, 5.0, 3.0, 15.5, 7.0, 162),
-    (34.0, 5.4, 4.6, 18.0, 8.5, 166),
+    (28.0, 5.0, 3.4, 15.0, 9.6, 170),
+    (34.0, 5.4, 4.8, 18.0, 10.0, 172),
     (39.5, 4.6, 5.0, 17.0, 8.2, 200),
     (43.5, 4.6, 5.0, 17.0, 8.5, 214),
     (47.5, 5.55, 3.2, 21.0, 9.5, 192),
@@ -287,11 +287,12 @@ def solseng(coll, M, rng):
     G.cylinder("sol_karaffel", 0.045, 0.06, 0.24, M["glas"], 5.48, 2.2, z + 0.45, coll)
     G.cylinder("sol_glas", 0.035, 0.03, 0.11, M["glas"], 5.65, 2.32, z + 0.45, coll, 24, lukket=False)
     IND.lanterne("sol_lanterne", 5.62, 2.12, z + 0.45, coll, M, 0.22)
-    # parasol bag hovedenderne
-    G.cylinder("parasol_fod", 0.24, 0.26, 0.07, M["beton"], 5.55, 3.05, z, coll, 32)
-    G.cylinder("parasol_stang", 0.02, 0.02, 2.3, M["teak"], 5.55, 3.05, z, coll, 16)
-    G.cylinder("parasol_skaerm", 0.03, 1.35, 0.42, M["linned"], 5.55, 3.05, z + 1.92, coll, 48, lukket=False)
-    G.cylinder("parasol_skaerm_under", 0.03, 1.33, 0.41, M["linned"], 5.55, 3.05, z + 1.915, coll, 48, lukket=False)
+    # parasol i det bageste hjørne, så den ikke skjuler modulerne bagved
+    px, py = 6.95, 3.0
+    G.cylinder("parasol_fod", 0.22, 0.24, 0.07, M["beton"], px, py, z, coll, 32)
+    G.cylinder("parasol_stang", 0.02, 0.02, 2.15, M["teak"], px, py, z, coll, 16)
+    G.cylinder("parasol_skaerm", 0.03, 1.1, 0.36, M["linned"], px, py, z + 1.82, coll, 48, lukket=False)
+    G.cylinder("parasol_skaerm_under", 0.03, 1.08, 0.35, M["linned"], px, py, z + 1.815, coll, 48, lukket=False)
     # krukker i de forreste hjørner
     G.cylinder("sol_krukke0", 0.31, 0.24, 0.62, M["krukke"], 7.05, 0.4, z, coll)
     G.loevtrae("sol_oliven", 7.05, 0.4, 1.8, coll, M, rng, 2500, 0.035)
