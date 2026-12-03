@@ -6,6 +6,7 @@ Brug (fra mappen med repoet):
     blender -b -P film/render_film.py -- --kvalitet preview
     blender -b -P film/render_film.py -- --kvalitet fuld --fra 1 --til 500      (kun et udsnit)
     blender -b -P film/render_film.py -- --kun-video                            (saml eksisterende billeder)
+    blender -b -P film/render_film.py -- --kvalitet preview --opl 640x360 --spp 12   (egen opløsning/samples)
 
 Scriptet:
   * bygger scenen med gg65_scene.py (eller åbner --blend <fil>, hvis du har gemt en),
@@ -111,6 +112,8 @@ def main():
     a = argv()
     kval = arg(a, "--kvalitet", "preview")
     (rx, ry), spp, graense = KVALITET[kval]
+    if arg(a, "--opl"):                                  # fx --opl 1280x720
+        rx, ry = (int(v) for v in arg(a, "--opl").lower().split("x"))
     mappe = os.path.abspath(arg(a, "--ud", os.path.join(HER, f"render_{kval}")))
     mp4 = os.path.join(HER, f"garden_grid_65_{kval}.mp4")
     os.makedirs(mappe, exist_ok=True)

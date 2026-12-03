@@ -249,9 +249,9 @@ def have(coll, M, rng, celler):
         p, f = G.gren_mesh([(0, 0, 0), (0, 0, h * 0.5)], [0.35, 0.22], 8)
         G.mesh_obj(f"skov_v{v}_stamme", p, f, c, M["bark_moerk"], glat=True)
         centre, radier = [], []
-        for _ in range(12):
-            centre.append(((rng.random() - 0.5) * 6, (rng.random() - 0.5) * 6, h * 0.6 + (rng.random() - 0.4) * 5))
-            r = 1.8 + rng.random() * 1.4
+        for _ in range(14):
+            centre.append(((rng.random() - 0.5) * 7, (rng.random() - 0.5) * 7, h * (0.42 + 0.4 * rng.random())))
+            r = 2.0 + rng.random() * 1.6
             radier.append((r, r, r * 0.85))
         G.loevmasse_krone(f"skov_v{v}_krone", centre, radier, c, M["loevmasse"])
         skov.append(c)
@@ -260,6 +260,12 @@ def have(coll, M, rng, celler):
         d = 40 + rng.random() * 35
         G.instans(f"skov{k}", skov[k % 4], sk, 5.5 + math.cos(a) * d, math.sin(a) * d, 0, rng.random() * 6.28,
                   0.8 + rng.random() * 0.6)
+    # underskov foran skovbrynet, så stammerne ikke står som pinde
+    for k in range(70):
+        a = rng.random() * 2 * math.pi
+        d = 35 + rng.random() * 6
+        G.instans(f"underskov{k}", buske[k % 4], sk, 5.5 + math.cos(a) * d, math.sin(a) * d, 0, rng.random() * 6.28,
+                  3.5 + rng.random() * 3.0)
     # skjul variant-originalerne (de vises kun gennem instanserne)
     udeluk(kilder)
 

@@ -241,7 +241,7 @@ def mat_solpanel():
     celle = t.mix(celle, srgb(0x6f757c), busy.outputs[0])
     v = t.coord("Object")
     nz = t.noise(v, 30.0, 3, 0.5)
-    b = t.bsdf(**{"Metallic": 0.0, "Roughness": 0.35, "Coat Weight": 1.0, "Coat Roughness": 0.02, "Coat IOR": 1.52,
+    b = t.bsdf(**{"Metallic": 0.0, "Roughness": 0.35, "Coat Weight": 1.0, "Coat Roughness": 0.06, "Coat IOR": 1.5,
                   "Specular IOR Level": 0.3})
     t.link(celle, b.inputs["Base Color"])
     rr = t.ramp(nz.outputs["Fac"], [(0.3, (0.28, 0.28, 0.28)), (0.7, (0.4, 0.4, 0.4))])

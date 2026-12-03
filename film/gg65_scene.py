@@ -265,6 +265,66 @@ def solretning(tid, dekl=DEKL, lat=LAT):
     return alt, az % (2 * math.pi)
 
 
+def skyer(nt, himmel_bg, out):
+    """
+    Spredte sommerskyer (cumulus) projiceret på et skylag. Kun synlige for kameraet og i spejlinger,
+    så de ikke ændrer lyset i scenen fra billede til billede.
+    """
+    N, L = nt.nodes, nt.links
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    L.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    zp = N.new("ShaderNodeMath"); zp.operation = "ADD"; zp.inputs[1].default_value = 0.06
+    L.new(sep.outputs["Z"], zp.inputs[0])
+    ux = N.new("ShaderNodeMath"); ux.operation = "DIVIDE"
+    uy = N.new("ShaderNodeMath"); uy.operation = "DIVIDE"
+    L.new(sep.outputs["X"], ux.inputs[0]); L.new(zp.outputs[0], ux.inputs[1])
+    L.new(sep.outputs["Y"], uy.inputs[0]); L.new(zp.outputs[0], uy.inputs[1])
+    vec = N.new("ShaderNodeCombineXYZ")
+    L.new(ux.outputs[0], vec.inputs["X"]); L.new(uy.outputs[0], vec.inputs["Y"])
+    vec.inputs["Z"].default_value = 3.7
+    nz = N.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 0.7
+    nz.inputs["Detail"].default_value = 10.0
+    nz.inputs["Roughness"].default_value = 0.62
+    L.new(vec.outputs[0], nz.inputs["Vector"])
+    maske = N.new("ShaderNodeMapRange")
+    maske.inputs["From Min"].default_value = 0.535
+    maske.inputs["From Max"].default_value = 0.63
+    L.new(nz.outputs["Fac"], maske.inputs["Value"])
+    # ingen skyer helt nede ved horisonten (dis) og ingen under den
+    hor = N.new("ShaderNodeMapRange")
+    hor.inputs["From Min"].default_value = 0.03
+    hor.inputs["From Max"].default_value = 0.22
+    L.new(sep.outputs["Z"], hor.inputs["Value"])
+    m2 = N.new("ShaderNodeMath"); m2.operation = "MULTIPLY"
+    L.new(maske.outputs["Result"], m2.inputs[0]); L.new(hor.outputs["Result"], m2.inputs[1])
+    # lys top, grålig bund: en forskudt støj giver skygge i skyerne
+    nz2 = N.new("ShaderNodeTexNoise")
+    nz2.inputs["Scale"].default_value = 2.5
+    nz2.inputs["Detail"].default_value = 5.0
+    L.new(vec.outputs[0], nz2.inputs["Vector"])
+    skraa = N.new("ShaderNodeValToRGB")
+    skraa.color_ramp.elements[0].position = 0.3
+    skraa.color_ramp.elements[0].color = (0.62, 0.65, 0.72, 1)
+    skraa.color_ramp.elements[1].position = 0.7
+    skraa.color_ramp.elements[1].color = (1.0, 0.98, 0.95, 1)
+    L.new(nz2.outputs["Fac"], skraa.inputs["Fac"])
+    sky_bg = N.new("ShaderNodeBackground")
+    sky_bg.inputs["Strength"].default_value = 2.3
+    L.new(skraa.outputs["Color"], sky_bg.inputs["Color"])
+    lp = N.new("ShaderNodeLightPath")
+    synlig = N.new("ShaderNodeMath"); synlig.operation = "MAXIMUM"
+    L.new(lp.outputs["Is Camera Ray"], synlig.inputs[0]); L.new(lp.outputs["Is Glossy Ray"], synlig.inputs[1])
+    fac = N.new("ShaderNodeMath"); fac.operation = "MULTIPLY"
+    L.new(m2.outputs[0], fac.inputs[0]); L.new(synlig.outputs[0], fac.inputs[1])
+    mix = N.new("ShaderNodeMixShader")
+    L.new(fac.outputs[0], mix.inputs[0])
+    L.new(himmel_bg.outputs["Background"], mix.inputs[1])
+    L.new(sky_bg.outputs["Background"], mix.inputs[2])
+    L.new(mix.outputs["Shader"], out.inputs["Surface"])
+
+
 def himmel_og_sol(sc):
     alt, az = solretning(SOL_TID)
     w = bpy.data.worlds.new("Sommerhimmel")
@@ -278,15 +338,16 @@ def himmel_og_sol(sc):
     sky.sun_disc = False
     sky.sun_elevation = alt
     sky.sun_rotation = az            # målt: 0 = sol mod nord (+Y), 90° = øst (+X)
-    sky.altitude = 30
-    sky.air_density = 1.0
-    sky.aerosol_density = 1.3
-    sky.ozone_density = 1.0
+    # navnene er ændret mellem versioner (dust_density hedder aerosol_density fra Blender 5.0)
+    for navn, v in (("altitude", 30), ("air_density", 1.0), ("aerosol_density", 0.7), ("dust_density", 0.7),
+                    ("ozone_density", 1.0)):
+        if hasattr(sky, navn):
+            setattr(sky, navn, v)
     bg = nt.nodes.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = 0.30
+    bg.inputs["Strength"].default_value = 0.34
     out = nt.nodes.new("ShaderNodeOutputWorld")
     nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
-    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+    skyer(nt, bg, out)
     ld = bpy.data.lights.new("Sol", "SUN")
     ld.energy = 5.0
     ld.angle = math.radians(0.55)
@@ -323,6 +384,9 @@ def render_indstillinger(sc):
         cy.use_light_tree = True
     except Exception:
         pass
+    cy.use_animated_seed = True              # støjmønsteret følger ikke skærmen, når kameraet bevæger sig
+    sc.render.use_motion_blur = True         # let bevægelsesuskarphed som et rigtigt filmkamera
+    sc.render.motion_blur_shutter = 0.4
     sc.render.use_persistent_data = True
     sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
     sc.render.resolution_percentage = 100

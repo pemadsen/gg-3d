@@ -1,0 +1,56 @@
+# Garden Grid 65 – fotorealistisk film i Blender
+
+En gå-film i øjenhøjde: man står i stuen, går ud gennem skydedøren, over plænen til **Sanctuary**
+(soveværelse med seng, kunst, hylder og lamper), langs **loungen** og op på dækket ved **spisepladsen**,
+under **lamellerne** og ind i en frodig **Grow Core** – og letter til sidst som en **drone** og ser
+det hele fra oven. Sommerdag, 21. juni kl. 15 (soltid) ved 56° nord. Ca. 75 sekunder, 25 billeder/s.
+
+Anlægget er bygget af de rigtige CAD-dele i `../dele.json` med samme placeringslogik som
+konfiguratoren (`byg()` i `index.html`): Grid 65 plus en Grow Core i den indre vinkel.
+
+## Filer
+
+| Fil | Indhold |
+| --- | --- |
+| `gg65_scene.py` | Bygger hele scenen: delene, anlægget, sol og himmel med skyer, render-indstillinger |
+| `gg_materialer.py` | Procedurale materialer (corten, bambus, solceller, glas, træ, stof, planter …) – ingen eksterne teksturer |
+| `gg_geo.py` | Geometri: kasser, planter, træer, græsplæne (Geometry Nodes), instanser |
+| `gg_indretning.py` | Huset, haven, Sanctuary, lounge, spiseplads, lamelmoduler og Grow Core |
+| `gg_kamera.py` | Kamerastien (gåtur + drone) med skridt, eksponering og brændvidde |
+| `render_film.py` | Renderer filmen på GPU og samler den til MP4 |
+
+## Render filmen på din PC (anbefalet: NVIDIA-grafikkort)
+
+Kræver Blender 4.2 eller nyere (testet med 5.0). Åbn en terminal i repo-mappen:
+
+```bash
+blender -b -P film/render_film.py -- --kvalitet fuld
+```
+
+Scriptet finder selv grafikkortet (OptiX/CUDA, HIP, oneAPI eller Metal), gemmer billederne i
+`film/render_fuld/` og samler dem til `film/garden_grid_65_fuld.mp4`.
+
+* **Afbrudt?** Kør samme kommando igen – færdige billeder springes over.
+* **To computere?** Start kommandoen på begge (fx PC og Mac mini) med samme `render_fuld`-mappe
+  (fx på et delt drev) – de tager hver sine billeder. Saml til sidst med `--kun-video`.
+* **Hurtig prøve:** `--kvalitet preview` (960×540) eller et udsnit med `--fra 1 --til 250`.
+* **Færre/flere samples:** `--spp 96` (standard 160 i fuld kvalitet; denoiseren klarer resten).
+
+På Windows ligger Blender typisk i `C:\Program Files\Blender Foundation\Blender 5.0\blender.exe`;
+brug den fulde sti i stedet for `blender`.
+
+## Åbn og redigér scenen i Blender
+
+```bash
+blender -b -P film/gg65_scene.py -- --gem film/gg65.blend
+```
+
+… og åbn `film/gg65.blend`. Eller åbn `gg65_scene.py` i Blenders *Scripting*-fane og tryk *Run Script*.
+Kameraet hedder `Kamera` og kigger på `Kamera_maal`; begge er keyframet, så stien kan justeres direkte i
+viewporten. Tider og punkter står også i `STI` i `gg_kamera.py`.
+
+Ting der er lette at ændre:
+
+* **Tidspunkt/sol:** `SOL_TID` i `gg65_scene.py` (fx 19.5 for gyldent aftenlys).
+* **Anlægget:** `ANLAEG` i `gg65_scene.py` – samme moduler som i konfiguratoren.
+* **Kamerastien:** `STI` i `gg_kamera.py` – (sekund, kameraposition, punkt der kigges på).
