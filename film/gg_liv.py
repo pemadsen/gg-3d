@@ -31,14 +31,22 @@ def vind_xy(px, py, t, skala):
     return VIND_RETNING[0] * 0.7 * g + k * ox, VIND_RETNING[1] * 0.7 * g + k * oy
 
 
+def flagren_xy(px, py, sek):
+    """Bladenes sitren: hurtig (2-3 gange i sekundet) og kortbølget (ca. 15 cm), uafhængig af vindens skala."""
+    fx = math.sin(12.7 * sek + 41.0 * px + 23.0 * py) + 0.6 * math.sin(17.3 * sek + 29.0 * py - 37.0 * px)
+    fy = math.sin(14.1 * sek + 31.0 * py - 27.0 * px + 1.3) + 0.6 * math.sin(19.1 * sek + 43.0 * px + 21.0 * py)
+    return fx, fy
+
+
 def vind_forskydning(p, sek, par):
     """Samme forskydning som Vind-noden giver punktet p (lokale koordinater) til sekund 'sek'."""
-    amp, hoejde, bund, skala, tempo = par
+    amp, hoejde, bund, skala, tempo, flagren = (tuple(par) + (0.0,))[:6]
     sek = sek + 1.0 / FPS                    # Blenders scenetid er billede/fps, filmtiden er (billede - 1)/fps
     h = min(1.0, max(0.0, (p[2] - bund) / hoejde))
     f = amp * h ** 1.7
     wx, wy = vind_xy(p[0], p[1], sek * tempo, skala)
-    return Vector((wx * f, wy * f, 0.0))
+    fx, fy = flagren_xy(p[0], p[1], sek)
+    return Vector((wx * f + fx * flagren * h, wy * f + fy * flagren * h, 0.0))
 
 
 class _Udtryk:
@@ -100,7 +108,7 @@ def vind_gruppe():
     ng = bpy.data.node_groups.new("Vind", "GeometryNodeTree")
     I = ng.interface
     I.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
-    for navn, v in (("Amplitude", 0.05), ("Hoejde", 1.0), ("Bund", 0.0), ("Skala", 1.0), ("Tempo", 1.0)):
+    for navn, v in (("Amplitude", 0.05), ("Hoejde", 1.0), ("Bund", 0.0), ("Skala", 1.0), ("Tempo", 1.0), ("Flagren", 0.0)):
         s = I.new_socket(navn, in_out="INPUT", socket_type="NodeSocketFloat")
         s.default_value = v
     I.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
@@ -115,9 +123,14 @@ def vind_gruppe():
     h = U._op("MAXIMUM", U._op("MINIMUM", h, 1.0), 0.0)
     f = U.mul(U._op("POWER", h, 1.7), gi.outputs["Amplitude"])
     wx, wy = U.vind(sep.outputs["X"], sep.outputs["Y"], t, gi.outputs["Skala"])
+    # bladenes sitren (samme formel som flagren_xy)
+    sek, px, py = tid.outputs["Seconds"], sep.outputs["X"], sep.outputs["Y"]
+    fx = U.add(U.sin(U.lin((12.7, sek), (41.0, px), (23.0, py))), U.mul(U.sin(U.lin((17.3, sek), (29.0, py), (-37.0, px))), 0.6))
+    fy = U.add(U.sin(U.lin((14.1, sek), (31.0, py), (-27.0, px), 1.3)), U.mul(U.sin(U.lin((19.1, sek), (43.0, px), (21.0, py))), 0.6))
+    fl = U.mul(h, gi.outputs["Flagren"])
     kom = N.new("ShaderNodeCombineXYZ")
-    L.new(U.mul(wx, f), kom.inputs["X"])
-    L.new(U.mul(wy, f), kom.inputs["Y"])
+    L.new(U.add(U.mul(wx, f), U.mul(fx, fl)), kom.inputs["X"])
+    L.new(U.add(U.mul(wy, f), U.mul(fy, fl)), kom.inputs["Y"])
     sp = N.new("GeometryNodeSetPosition")
     L.new(gi.outputs["Geometry"], sp.inputs["Geometry"])
     L.new(kom.outputs["Vector"], sp.inputs["Offset"])
@@ -135,7 +148,7 @@ def saet_vind(ob, par):
     return mod
 
 
-def graes_vind(styrke=0.11):
+def graes_vind(styrke=0.13, tempo=2.0):
     """Græsplænen: hvert græsfelt vipper lidt med vinden (bølger, der løber hen over plænen)."""
     ng = bpy.data.node_groups.get("Graesplaene")
     if not ng or any(n.bl_idname == "GeometryNodeRotateInstances" for n in ng.nodes):
@@ -149,7 +162,7 @@ def graes_vind(styrke=0.11):
     sep = N.new("ShaderNodeSeparateXYZ")
     L.new(pos.outputs["Position"], sep.inputs["Vector"])
     t = N.new("GeometryNodeInputSceneTime").outputs["Seconds"]
-    wx, wy = U.vind(sep.outputs["X"], sep.outputs["Y"], U.mul(t, 0.9), 0.9)
+    wx, wy = U.vind(sep.outputs["X"], sep.outputs["Y"], U.mul(t, tempo), 0.9)
     rot = N.new("ShaderNodeCombineXYZ")
     L.new(U.mul(wy, -styrke), rot.inputs["X"])         # vip om x: toppen går mod -y
     L.new(U.mul(wx, styrke), rot.inputs["Y"])          # vip om y: toppen går mod +x
@@ -168,24 +181,27 @@ IKKE = ("bordbuket", "vase_buket", "stue_")
 
 
 def plante_par(ob, gruppe_bb):
-    """(amplitude, højde, bund, skala, tempo) for en plante ud fra materiale og navn, eller None."""
+    """(amplitude, højde, bund, skala, tempo, flagren) for en plante ud fra materiale og navn, eller None."""
     m = ob.material_slots[0].material.name if ob.material_slots and ob.material_slots[0].material else ""
     navn = ob.name
     z0, z1 = gruppe_bb
+    # (amplitude i toppen, højde, bund, skala, tempo, flagren)
     if m == "Birkeblad":
-        return (0.022 * z1, z1, 0.0, 0.35, 0.55)
+        return (0.04 * z1, z1, 0.0, 0.35, 0.9, 0.025)
     if m == "Loev":
-        return (0.018 * z1, z1, 0.0, 0.4, 0.5)
+        return (0.03 * z1, z1, 0.0, 0.4, 0.9, 0.02)
     if m == "Busk":
-        return (0.035 if not navn.startswith("haek") else 0.018, max(0.5, z1), min(z0, 0.0), 1.3, 0.7)
+        if navn.startswith("haek"):
+            return (0.03, max(0.5, z1), min(z0, 0.0), 1.0, 1.4, 0.01)
+        return (0.07, max(0.5, z1), min(z0, 0.0), 1.3, 1.6, 0.015)
     if navn.startswith(("bed_", "facadebed_")) and not navn.startswith("bed_urter"):
-        return (0.05, 1.0, 0.0, 1.6, 0.6)
+        return (0.12, 1.0, 0.0, 1.6, 2.4, 0.0)
     if m == "Prydgraes":
-        return (0.12, z1 - z0, z0, 2.0, 0.65)
+        return (0.30, z1 - z0, z0, 2.0, 2.2, 0.0)
     if m in ("Lavendel", "Lavendel_blad"):
-        return (0.03, z1 - z0, z0, 3.0, 0.75)
+        return (0.07, z1 - z0, z0, 3.0, 2.8, 0.0)
     if m in ("Blad_frodig", "Blad_moerk", "Blomster", "Roser"):
-        return (0.025, max(0.2, z1 - z0), z0, 2.0, 0.6)
+        return (0.05, max(0.2, z1 - z0), z0, 2.0, 2.0, 0.008)
     return None
 
 
@@ -586,7 +602,7 @@ def simuler_humlebi(rng, hoveder, t0, t1, vind_par, dt=1 / 50):
 
 
 # --- Samlet ---------------------------------------------------------------------------------------
-def tilfoej_insekter(sc, bede, omr, t0, t1, n_sommerfugle=5, n_bier=8, frø=7, vind_par=(0.035, 1.0, 0.0, 1.6, 0.6),
+def tilfoej_insekter(sc, bede, omr, t0, t1, n_sommerfugle=5, n_bier=8, frø=7, vind_par=(0.12, 1.0, 0.0, 1.6, 2.4, 0.0),
                      bi_omraade=None):
     """Sommerfugle over bedene i 'bede' (navne på *_blomster-objekter), humlebier på blomsterne."""
     rng = np.random.default_rng(frø)
@@ -628,6 +644,6 @@ def tilfoej_liv(sc, t0=None, t1=None):
     fps = sc.render.fps / sc.render.fps_base
     t0 = (sc.frame_start - 1) / fps if t0 is None else t0
     t1 = (sc.frame_end - 1) / fps if t1 is None else t1
-    vind_bed = par.get("bed_oest_blomster", (0.035, 1.0, 0.0, 1.6, 0.6))
+    vind_bed = par.get("bed_oest_blomster", (0.12, 1.0, 0.0, 1.6, 2.4, 0.0))
     tilfoej_insekter(sc, ["bed_oest_blomster"], (11.0, 1.5, 15.0, 10.0), t0, t1, n_sommerfugle=5, n_bier=9,
                      vind_par=vind_bed, bi_omraade=(11.0, 3.0, 13.0, 8.5))
