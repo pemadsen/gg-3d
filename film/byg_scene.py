@@ -2,9 +2,13 @@
 Byggefilm: Garden Grid vokser fra ét modul til et stort anlæg og bliver lavet om undervejs.
 
 Hvert trin i TRIN er et helt anlæg (samme regler som konfiguratoren). Scriptet sammenligner trinene:
-dele der bliver stående, står stille; nye dele falder på plads i byggeorden (skruer, bundramme, gulv,
-søjler, remme, tag, kabiner, møbler), og dele der skal væk, løfter sig af. Møbler og planter følger
-deres modul, også når det flytter eller drejer.
+dele der bliver stående, står stille; nye dele svæver blødt ned i byggeorden (skruer, bundramme, gulv,
+søjler, remme, tag, kabiner, møbler); samme slags del, der skal et andet sted hen, flytter i en bue
+(fx teknikvæggen og møbelsættene); og dele der skal væk, løfter sig roligt af. Ved en omlægning
+(mange dele flytter) løfter alt sig i lag som en eksploderet tegning, glider samlet til de nye pladser
+og lægger sig på plads nedefra og op.
+
+Kameraet kredser langsomt rundt i én retning og zoomer blødt med anlæggets størrelse (kamera_bane()).
 
 Kør (Blender 4.2+, testet med 5.0):
     blender -b -P film/byg_scene.py -- --gem film/byggefilm.blend
@@ -198,23 +202,16 @@ SCENER = [
 ]
 # fmt: on
 
-# kamera: (sek., centrum x, centrum y, afstand, højde, retning fra centrum i grader fra nord med uret)
-KAMERA = [
-    (0.0, 2.6, 2.2, 22.0, 9.0, 236),
-    (4.5, 1.85, 1.85, 11.5, 5.2, 228),
-    (11.0, 3.4, 1.85, 12.5, 5.6, 214),
-    (16.5, 5.0, 1.85, 14.5, 6.0, 204),
-    (22.0, 4.6, 2.0, 12.0, 5.0, 152),
-    (28.0, 5.0, 3.4, 15.0, 9.6, 170),
-    (34.0, 5.4, 4.8, 18.0, 10.0, 172),
-    (39.5, 4.6, 5.0, 17.0, 8.2, 200),
-    (43.5, 4.6, 5.0, 17.0, 8.5, 214),
-    (47.5, 5.55, 3.2, 21.0, 9.5, 192),
-    (53.0, 5.55, 5.2, 18.5, 9.2, 198),
-    (59.0, 5.6, 3.8, 23.5, 11.5, 204),
-    (64.5, 5.6, 3.8, 23.0, 12.0, 212),
-    (72.5, 5.6, 3.8, 12.0, 31.0, 236),
-]
+# kamera: én rolig kredsbevægelse. Indramningen beregnes for hvert trin ud fra anlæggets størrelse
+# (indramning()) og udglattes over flere sekunder, så kameraet aldrig drejer eller zoomer hurtigt.
+KAM_LINSE = 26.0
+KAM_HOEJDEVINKEL = 24.0                # grader over vandret
+KAM_TOP = 50.0                         # højdevinkel til sidst, når kameraet stiger op om aftenen
+KAM_STIG = 61.0                        # kameraet begynder at stige
+KAM_SLUT_AFSTAND = 0.72                # afstanden til sidst i forhold til indramningen
+KAM_RETNING = ((0.0, 216.0), (SLUT, 150.0))   # kameraets retning fra anlægget (grader fra nord)
+KAM_FORUD = 1.2                        # kameraet begynder at gøre plads lidt før næste trin
+KAM_UDGLATNING = 2.1                   # sekunder
 
 # møbelsættenes hjem: celle og drejning, de er bygget i (verdenskoordinater i gg_indretning)
 HJEM = {"sov": ((0, 0), 0), "lounge": ((1, 0), 0), "spise": ((2, 0), 0), "cafe": ((2, 1), 0),
@@ -391,9 +388,11 @@ class Del:
     def __init__(self, ob, navn, mat, kat):
         self.ob, self.navn, self.mat, self.kat = ob, navn, mat, kat
         self.keys = []          # (frame, interpolation, easing)
+        self.rot = mat.to_euler("XYZ")
 
-    def base(self):
-        return self.mat.decompose()
+    def slags(self):
+        """Dele af samme slags kan flytte over i hinandens pladser (plantekasse-varianter tæller som én slags)."""
+        return "@pk" if self.navn.startswith("@pk") else self.navn
 
 
 def ny_del(navn, mat, kat, lib, inv, pk, coll):
@@ -417,55 +416,124 @@ def saet_synlig(ob, synlig, f):
 
 
 def key_tr(d, f, loc, rot, skala, interp="CONSTANT", easing="AUTO"):
+    """Nøglebillede på delens placering. interp/easing gælder bevægelsen fra dette billede til det næste."""
+    if d.keys and f <= d.keys[-1][0]:
+        f = d.keys[-1][0] + 1
     ob = d.ob
     ob.location, ob.rotation_euler, ob.scale = loc, rot, skala
     ob.keyframe_insert("location", frame=f)
     ob.keyframe_insert("rotation_euler", frame=f)
     ob.keyframe_insert("scale", frame=f)
     d.keys.append((f, interp, easing))
+    return f
 
 
-def anim_ind(d, t0):
+NUL = Vector((0.0, 0.0, 0.0))
+# omlægning som "eksploderet tegning": hvor højt hver kategori løfter sig (m), så delene ligger i lag
+LOEFT = {0: 0.3, 1: 0.55, 2: 0.8, 3: 1.1, 9: 1.5, 10: 1.5, 8: 1.9, 4: 2.2, 5: 2.8, 6: 3.1, 7: 3.5}
+
+
+def _rot_naer(q, ref):
+    """Euler-vinkler for q, der ligger tættest på ref (så en drejning tager den korte vej)."""
+    return q.to_euler("XYZ", ref)
+
+
+def anim_ind(d, t0, hoejde=None, fra_skala=None):
+    """Ny del: svæver blødt ned på plads (skruer drejes i, møbler og planter vokser frem)."""
     _, _, H, dur = ORDEN[d.kat]
+    H = H if hoejde is None else hoejde
     loc, q, sk = d.mat.decompose()
-    rot = q.to_euler("XYZ")
-    f0, f1 = f_af(t0), f_af(t0 + dur)
+    rot = d.rot = q.to_euler("XYZ")
+    f0 = f_af(t0)
     saet_synlig(d.ob, False, max(1, f0 - 1))
     saet_synlig(d.ob, True, f0)
-    if d.navn.startswith("@"):                      # møbler og planter: vokser frem
-        key_tr(d, f0, loc, rot, Vector((0.001, 0.001, 0.001)), "BACK", "EASE_OUT")
+    if d.navn.startswith("@"):                      # møbler og planter: vokser frem med et lille overshoot
+        f0 = key_tr(d, f0, loc, rot, Vector((0.001, 0.001, 0.001)), "BACK", "EASE_OUT")
+        key_tr(d, f0 + round(0.9 * FPS), loc, rot, sk)
     elif d.navn == "skrue":                         # skrues ned i jorden
         r0 = rot.copy()
         r0.z -= 4 * math.pi
-        key_tr(d, f0, loc + Vector((0, 0, H)), r0, sk, "SINE", "EASE_OUT")
-    else:                                           # falder på plads
-        key_tr(d, f0, loc + Vector((0, 0, H)), rot, sk, "CUBIC", "EASE_OUT")
-    key_tr(d, f1, loc, rot, sk)
+        f0 = key_tr(d, f0, loc + Vector((0, 0, H)), r0, sk, "SINE", "EASE_OUT")
+        key_tr(d, f0 + round(dur * 1.5 * FPS), loc, rot, sk)
+    else:                                           # svæver ned og lander blødt
+        s0 = sk * (fra_skala or 1.0)
+        f0 = key_tr(d, f0, loc + Vector((0, 0, H)), rot, s0, "QUINT", "EASE_OUT")
+        key_tr(d, f0 + round(dur * 1.9 * FPS), loc, rot, sk)
 
 
-def anim_ud(d, t0, dur=0.55):
+def anim_ud(d, t0, dur=1.0):
+    """Del der skal væk: løfter sig roligt og svinder ind."""
     loc, q, sk = d.mat.decompose()
-    rot = q.to_euler("XYZ")
-    f0, f1 = f_af(t0), f_af(t0 + dur)
-    key_tr(d, f0, loc, rot, sk, "CUBIC", "EASE_IN")
-    if d.navn.startswith("@"):
-        key_tr(d, f1, loc, rot, Vector((0.001, 0.001, 0.001)))
-    else:
-        r1 = rot.copy()
-        if d.navn == "skrue":
-            r1.z += 3 * math.pi
-        key_tr(d, f1, loc + Vector((0, 0, 2.2)), r1, sk * 0.05)
+    rot = d.rot
+    f0 = key_tr(d, f_af(t0), loc, rot, sk, "CUBIC", "EASE_IN")
+    r1 = rot.copy()
+    if d.navn == "skrue":
+        r1.z += 3 * math.pi
+    f1 = key_tr(d, f0 + round(dur * FPS), loc + Vector((0, 0, 1.6)), r1, sk * 0.001)
     saet_synlig(d.ob, False, f1 + 1)
 
 
-def anim_skift(d, t, ny_mat):
-    """Samme del, anden orientering (fx en rem der vendes, når en nabo kommer til)."""
-    f = f_af(t)
+def anim_flyt(d, ny_mat, t0, loeft=0.7, dur=None):
+    """Samme del flytter (eller drejer) til en ny plads: løfter sig, glider over i en bue og sætter sig."""
+    loc0, _, sk = d.mat.decompose()
+    loc1, q1, sk1 = ny_mat.decompose()
+    r0 = d.rot
+    r1 = _rot_naer(q1, r0)
+    afst = (loc1 - loc0).length
+    dur = dur or (1.0 + min(1.2, afst * 0.12))
+    op = Vector((0, 0, loeft))
+    f0 = key_tr(d, f_af(t0), loc0, r0, sk, "SINE", "EASE_IN_OUT")
+    f1 = key_tr(d, f0 + round(0.32 * dur * FPS), loc0 + op, r0, sk, "SINE", "EASE_IN_OUT")
+    f2 = key_tr(d, f1 + round(0.46 * dur * FPS), loc1 + op, r1, sk1, "QUART", "EASE_OUT")
+    key_tr(d, f2 + round(0.32 * dur * FPS), loc1, r1, sk1)
+    d.mat, d.rot = ny_mat, r1
+
+
+def anim_eksploder(d, ny_mat, ta, faser):
+    """Omlægning: delen løfter sig til sit lag, glider sammen med alle de andre til den nye plads og lægger
+    sig på plads nedefra og op (skruer først, tag sidst). ny_mat=None: delen forsvinder i luften."""
+    t_op, t_glid, t_ned, glid = faser
+    loc0, _, sk = d.mat.decompose()
+    h = Vector((0, 0, LOEFT.get(d.kat, 2.0)))
+    r0 = d.rot
+    start = t_op + 0.45 * (1 - d.kat / 10)           # taget løfter sig først
+    f0 = key_tr(d, f_af(start), loc0, r0, sk, "SINE", "EASE_IN_OUT")
+    rr = r0.copy()
+    if d.navn == "skrue":
+        rr.z += 2 * math.pi
+    if ny_mat is None:
+        f1 = key_tr(d, f_af(start + 0.9), loc0 + h, rr, sk, "CUBIC", "EASE_IN")
+        f2 = key_tr(d, f1 + round(0.7 * FPS), loc0 + h + Vector((0, 0, 0.6)), rr, sk * 0.001)
+        saet_synlig(d.ob, False, f2 + 1)
+        return
+    loc1, q1, sk1 = ny_mat.decompose()
+    r1 = _rot_naer(q1, rr)
+    f1 = key_tr(d, f_af(start + 0.9), loc0 + h, rr, sk, "SINE", "EASE_IN_OUT")
+    key_tr(d, max(f1 + 1, f_af(t_glid)), loc0 + h, rr, sk, "SINE", "EASE_IN_OUT")
+    f3 = key_tr(d, f_af(t_glid + glid), loc1 + h, r1, sk1, "SINE", "EASE_IN_OUT")
+    ned = t_ned + 0.13 * d.kat                       # skruer først, tag sidst
+    rl = r1.copy()
+    if d.navn == "skrue":
+        rl.z -= 2 * math.pi
+    f4 = key_tr(d, max(f3 + 1, f_af(ned)), loc1 + h, r1, sk1, "QUINT", "EASE_OUT")
+    key_tr(d, f4 + round(1.0 * FPS), loc1, r1 if d.navn != "skrue" else rl, sk1)
+    d.mat, d.rot = ny_mat, (r1 if d.navn != "skrue" else rl)
+
+
+def anim_ind_eksploderet(d, faser):
+    """Ny del i en omlægning: dukker op i sit lag, mens de andre glider, og lægger sig på plads med sin kategori."""
+    t_op, t_glid, t_ned, glid = faser
     loc, q, sk = d.mat.decompose()
-    key_tr(d, f - 1, loc, q.to_euler("XYZ"), sk)
-    loc, q, sk = ny_mat.decompose()
-    key_tr(d, f, loc, q.to_euler("XYZ"), sk)
-    d.mat = ny_mat
+    rot = d.rot = q.to_euler("XYZ")
+    h = Vector((0, 0, LOEFT.get(d.kat, 2.0)))
+    f0 = f_af(t_glid + glid * 0.45)
+    saet_synlig(d.ob, False, max(1, f0 - 1))
+    saet_synlig(d.ob, True, f0)
+    f0 = key_tr(d, f0, loc + h, rot, sk * 0.001, "BACK", "EASE_OUT")
+    f1 = key_tr(d, f0 + round(0.6 * FPS), loc + h, rot, sk, "QUINT", "EASE_OUT")
+    ned = t_ned + 0.13 * d.kat
+    f2 = key_tr(d, max(f1 + 1, f_af(ned)), loc + h, rot, sk, "QUINT", "EASE_OUT")
+    key_tr(d, f2 + round(1.0 * FPS), loc, rot, sk)
 
 
 def efterbehandl(d):
@@ -482,7 +550,24 @@ def efterbehandl(d):
             if i not in ("CONSTANT", "LINEAR", "BEZIER"):
                 kp.easing = e
             if i == "BACK":
-                kp.back = 1.4
+                kp.back = 1.2
+
+
+def par_af(gamle, nye):
+    """Par dele, der skal væk, med nye pladser for samme slags del (nærmeste først)."""
+    par, brugt_g, brugt_n = [], set(), set()
+    kand = []
+    for ig, g in enumerate(gamle):
+        for i_n, (navn, mat, kat) in enumerate(nye):
+            if g.slags() == ("@pk" if navn.startswith("@pk") else navn):
+                kand.append(((g.mat.translation - mat.translation).length, ig, i_n))
+    for _, ig, i_n in sorted(kand):
+        if ig in brugt_g or i_n in brugt_n:
+            continue
+        brugt_g.add(ig)
+        brugt_n.add(i_n)
+        par.append((gamle[ig], nye[i_n]))
+    return par, [g for k, g in enumerate(gamle) if k not in brugt_g], [n for k, n in enumerate(nye) if k not in brugt_n]
 
 
 def byg_tidslinje(maal, lib, inv, pk, coll):
@@ -497,73 +582,133 @@ def byg_tidslinje(maal, lib, inv, pk, coll):
         grp = {}
         for navn, mat, kat in nye:
             grp.setdefault(noegle(navn, mat), []).append((navn, mat, kat))
-        fjern, tilfoej, skift, ny_aktive = [], [], [], {}
+        gamle, rest, ny_aktive = [], [], {}
         for k in set(aktive) | set(grp):
             gl = list(aktive.get(k, []))
-            rest = []
-            for navn, mat, kat in grp.get(k, []):          # først de dele, der står præcis som før
+            for navn, mat, kat in grp.get(k, []):          # de dele, der står præcis som før, bliver stående
                 match = next((d for d in gl if ens(d.mat, mat)), None)
                 if match is not None:
                     gl.remove(match)
                     ny_aktive.setdefault(k, []).append(match)
                 else:
                     rest.append((navn, mat, kat))
-            for navn, mat, kat in rest:                    # så samme del, der bare vendes
-                if gl:
-                    d = gl.pop(0)
-                    skift.append((d, mat))
-                else:
-                    d = ny_del(navn, mat, kat, lib, inv, pk, coll)
-                    alle.append(d)
-                    tilfoej.append(d)
-                ny_aktive.setdefault(k, []).append(d)
-            fjern += gl
-        # løft dele af: møbler først, skruer sidst
-        ud_tid = tr.get("ud", 0.9) if fjern else 0.0
-        fjern.sort(key=lambda d: (-d.kat, d.mat.translation.x + d.mat.translation.y))
-        for k, d in enumerate(fjern):
-            anim_ud(d, t + ud_tid * 0.75 * (k / max(1, len(fjern) - 1)))
-        tb = t + (ud_tid * 0.8 if fjern else 0.0)
-        for d, mat in skift:
-            anim_skift(d, tb, mat)
-        # byg: kategori for kategori, i en diagonal fejning hen over anlægget
+            gamle += gl
+        # resten: samme slags del flytter (eller drejer) over på en ny plads; ellers væk eller ny
+        par, fjern, tilf = par_af(gamle, rest)
+        tilfoej = []
+        for navn, mat, kat in tilf:
+            d = ny_del(navn, mat, kat, lib, inv, pk, coll)
+            alle.append(d)
+            tilfoej.append(d)
+            ny_aktive.setdefault(noegle(navn, mat), []).append(d)
+        for d, (navn, mat, kat) in par:
+            ny_aktive.setdefault(noegle(navn, mat), []).append(d)
         D = tr.get("D", 3.0)
-        pr_kat = {}
-        for d in tilfoej:
-            pr_kat.setdefault(d.kat, []).append(d)
-        for kat, ds in pr_kat.items():
-            w0, w1, _, dur = ORDEN[kat]
-            ds.sort(key=lambda d: (d.mat.translation.x + 0.7 * d.mat.translation.y))
-            for k, d in enumerate(ds):
-                s = tb + D * (w0 + (w1 - w0) * (k / max(1, len(ds) - 1))) - dur * 0.5
-                anim_ind(d, max(tb, s))
+        if len(par) >= 25:
+            # omlægning: eksploderet tegning, hvor alle dele glider til deres nye plads samtidig
+            faser = (t, t + 1.5, t + 3.1, 1.5)       # løft, glid (start), læg ned (start), glidetid
+            for d, (navn, mat, kat) in par:
+                anim_eksploder(d, mat, t, faser)
+            for d in fjern:
+                anim_eksploder(d, None, t, faser)
+            for d in tilfoej:
+                anim_ind_eksploderet(d, faser)
+            print(f"Trin {n} ({t:.0f} s): omlægning, {len(par)} dele flytter, {len(tilfoej)} nye, {len(fjern)} væk")
+        else:
+            ud_tid = tr.get("ud", 0.9) if fjern else 0.0
+            fjern.sort(key=lambda d: (-d.kat, d.mat.translation.x + d.mat.translation.y))
+            for k, d in enumerate(fjern):
+                anim_ud(d, t + ud_tid * 0.75 * (k / max(1, len(fjern) - 1)))
+            tb = t + (ud_tid * 0.8 if fjern else 0.0)
+            par.sort(key=lambda p: (-p[0].kat, p[0].mat.translation.x))
+            for k, (d, (navn, mat, kat)) in enumerate(par):
+                drej = (d.mat.translation - mat.translation).length < 0.05
+                anim_flyt(d, mat, tb + 0.06 * k, 0.35 if drej else 0.9)
+            # byg: kategori for kategori, i en diagonal fejning hen over anlægget
+            pr_kat = {}
+            for d in tilfoej:
+                pr_kat.setdefault(d.kat, []).append(d)
+            for kat, ds in pr_kat.items():
+                w0, w1, _, dur = ORDEN[kat]
+                ds.sort(key=lambda d: (d.mat.translation.x + 0.7 * d.mat.translation.y))
+                for k, d in enumerate(ds):
+                    s = tb + D * (w0 + (w1 - w0) * (k / max(1, len(ds) - 1))) - dur * 0.5
+                    anim_ind(d, max(tb, s))
+            print(f"Trin {n} ({t:.0f} s): {len(tilfoej)} nye dele, {len(fjern)} væk, {len(par)} flytter/drejer")
         aktive = ny_aktive
-        print(f"Trin {n} ({t:.0f} s): {len(tilfoej)} nye dele, {len(fjern)} fjernes, {len(skift)} vendes")
     for d in alle:
         efterbehandl(d)
     return alle
 
 
 # --- Kamera --------------------------------------------------------------------------------
-def pchip(xs, ys, x):
-    """Monoton kubisk interpolation (ingen oversving mellem nøglepunkterne)."""
-    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
-    h = np.diff(xs)
-    dl = np.diff(ys) / h
-    d = np.zeros_like(ys)
-    for k in range(1, len(ys) - 1):
-        if dl[k - 1] * dl[k] > 0:
-            w1, w2 = 2 * h[k] + h[k - 1], h[k] + 2 * h[k - 1]
-            d[k] = (w1 + w2) / (w1 / dl[k - 1] + w2 / dl[k])
-    k = int(np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2))
-    t = (x - xs[k]) / h[k]
-    h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
-    return h00 * ys[k] + h10 * h[k] * d[k] + h01 * ys[k + 1] + h11 * h[k] * d[k + 1]
+def _blid(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def indramning(celler, az, el, fyld=0.74, top=2.9):
+    """Centrum og afstand, så hele anlægget (celler) fylder 'fyld' af billedet set fra az/el (grader)."""
+    if not celler:
+        celler = L1
+    xs = [v for (i, j) in celler for v in (i * CC, (i + 1) * CC)]
+    ys = [v for (i, j) in celler for v in (j * CC, (j + 1) * CC)]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    c = np.array([(x0 + x1) / 2, (y0 + y1) / 2, 1.0])
+    a, e = math.radians(az), math.radians(el)
+    d = np.array([math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)])
+    fw = -d
+    hojre = np.cross(fw, [0, 0, 1.0])
+    hojre /= np.linalg.norm(hojre)
+    op = np.cross(hojre, fw)
+    th = math.tan(math.atan(18 / KAM_LINSE)) * fyld
+    tv = math.tan(math.atan(18 * 9 / 16 / KAM_LINSE)) * fyld
+    r = 0.0
+    for x in (x0, x1):
+        for y in (y0, y1):
+            for z in (0.0, top):
+                p = np.array([x, y, z]) - c
+                r = max(r, abs(p @ hojre) / th - p @ fw, abs(p @ op) / tv - p @ fw)
+    return c, r
+
+
+def kamera_bane():
+    """Kameraets position og sigtepunkt pr. billede: én rolig kredsbevægelse, der hele tiden har plads til
+    anlægget. Indramningen for hvert trin udglattes over flere sekunder, så der aldrig er hurtige ryk."""
+    T = np.arange(0, SLUT + 1e-6, 1 / FPS)
+    az = np.interp(T, [k[0] for k in KAM_RETNING], [k[1] for k in KAM_RETNING])
+    el = np.array([KAM_HOEJDEVINKEL + (KAM_TOP - KAM_HOEJDEVINKEL) * _blid((t - KAM_STIG) / (SLUT - KAM_STIG)) for t in T])
+    C, R = np.zeros((len(T), 3)), np.zeros(len(T))
+    for k, t in enumerate(T):
+        n = max(i for i, tr in enumerate(TRIN) if tr["t"] <= t + KAM_FORUD)
+        # under en omlægning svæver delene i lag op til ca. 6 m: gør plads til dem
+        omlaeg = "ud" in TRIN[n] and t < TRIN[n]["t"] + 4.2
+        c, r = indramning(TRIN[n]["celler"], az[k], el[k], top=6.6 if omlaeg else 2.9)
+        if omlaeg:
+            c = c + np.array([0, 0, 0.9])
+        if n == 0:                                   # tom plæne: lidt længere væk, glider ind mod det første modul
+            r *= 1.0 + 0.7 * (1 - _blid(t / TRIN[1]["t"]))
+        C[k], R[k] = c, r
+    # Gauss-udglatning (kanterne holdes)
+    s = KAM_UDGLATNING * FPS
+    x = np.arange(-int(4 * s), int(4 * s) + 1)
+    g = np.exp(-0.5 * (x / s) ** 2)
+    g /= g.sum()
+    pad = len(x) // 2
+
+    def glat(v):
+        return np.convolve(np.pad(v, pad, mode="edge"), g, mode="valid")
+    C = np.stack([glat(C[:, i]) for i in range(3)], axis=1)
+    R = glat(R)
+    R *= np.array([1.0 - (1.0 - KAM_SLUT_AFSTAND) * _blid((t - KAM_STIG) / (SLUT - KAM_STIG)) for t in T])
+    a, e = np.radians(az), np.radians(el)
+    D = np.stack([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)], axis=1)
+    return T, C + D * R[:, None], C
 
 
 def kamera(sc):
     cd = bpy.data.cameras.new("Kamera")
-    cd.lens = 26
+    cd.lens = KAM_LINSE
     cd.sensor_width = 36
     cd.clip_start, cd.clip_end = 0.1, 800
     ob = bpy.data.objects.new("Kamera", cd)
@@ -573,23 +718,17 @@ def kamera(sc):
     sc.collection.objects.link(maal)
     tt = ob.constraints.new("TRACK_TO")
     tt.target, tt.track_axis, tt.up_axis = maal, "TRACK_NEGATIVE_Z", "UP_Y"
-    ts = [k[0] for k in KAMERA]
-    kol = list(zip(*KAMERA))
-    t = 0.0
-    while t <= SLUT + 1e-6:
-        cx, cy, r, h, az = (pchip(ts, kol[i], t) for i in range(1, 6))
-        a = math.radians(az)
-        ob.location = (cx + r * math.sin(a), cy + r * math.cos(a), h)
-        maal.location = (cx, cy, 1.0)
-        f = f_af(t)
-        ob.keyframe_insert("location", frame=f)
-        maal.keyframe_insert("location", frame=f)
-        t += 0.4
-    for o in (ob, maal):
-        for fc in KAM._fcurves(o):
-            for kp in fc.keyframe_points:
-                kp.interpolation = "BEZIER"
-                kp.handle_left_type = kp.handle_right_type = "AUTO_CLAMPED"
+    T, P, C = kamera_bane()
+    for o, V in ((ob, P), (maal, C)):
+        o.animation_data_create()
+        o.animation_data.action = bpy.data.actions.new(o.name + "_bane")
+        for i in range(3):
+            fc = o.animation_data.action.fcurve_ensure_for_datablock(o, "location", index=i)
+            fc.keyframe_points.add(len(T))
+            co = np.empty(2 * len(T))
+            co[0::2], co[1::2] = 1 + T * FPS, V[:, i]
+            fc.keyframe_points.foreach_set("co", co)
+            fc.keyframe_points.foreach_set("interpolation", [1] * len(T))   # LINEAR (et nøglebillede pr. billede)
             fc.update()
     sc.frame_start, sc.frame_end = 1, f_af(SLUT)
     sc.render.fps = FPS

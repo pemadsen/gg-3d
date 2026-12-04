@@ -57,8 +57,12 @@ brug den fulde sti i stedet for `blender`.
 
 En anden film (ca. 72 sekunder), hvor Garden Grid vokser fra ét modul til et stort anlæg med alle
 modultyper og bliver lavet om undervejs (en lang række, en U om en gårdhave). Delene samler sig som et
-byggesæt: skruer, bundramme, gulv, søjler, remme, tag, kabiner og til sidst møbler og planter. Korte
-tekster lægges på, når filmen samles, og den slutter i aftenlys.
+byggesæt: skruer, bundramme, gulv, søjler, remme, tag, kabiner og til sidst møbler og planter, der
+svæver blødt ned på plads. Dele, der skal et andet sted hen (fx teknikvæggen eller et møbelsæt), flytter
+i en bue. Når anlægget lægges om, løfter alle dele sig i lag som en eksploderet tegning, glider samlet
+til deres nye pladser og lægger sig på plads nedefra og op. Kameraet kredser langsomt og roligt rundt
+og zoomer blødt ud, efterhånden som anlægget vokser. Korte tekster lægges på, når filmen samles, og
+den slutter i aftenlys.
 
 Alle trin følger tre regler, som `regler()` i `byg_scene.py` tjekker, hver gang scenen bygges:
 man kan gå mellem alle åbne moduler uden at træde ned på græsset, Sanctuary (og Grow Core, Work
