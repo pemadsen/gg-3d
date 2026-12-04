@@ -1173,7 +1173,7 @@ def _kontinuerlig(Q):
 
 
 def sim_sommerfugl(rng, art, trin, t0, t1, dt=0.01):
-    """trin: ("sid", blomst, til_t) | ("start", punkt) | ("flyv", punkt) | ("land", blomst, sid_til_t).
+    """trin: ("sid", blomst, til_t) | ("start", punkt) | ("flyv", punkt[, topfart]) | ("land", blomst, sid_til_t).
     Returnerer tider, positioner, kvaternioner og vingevinkel."""
     slag, aabne = gg_liv.ARTER[art][5], gg_liv.ARTER[art][6]
     fase = rng.uniform(0, 6.28)
@@ -1206,7 +1206,7 @@ def sim_sommerfugl(rng, art, trin, t0, t1, dt=0.01):
             q = _quat(blomst["akse"], yaw, 0.04)
             if t >= sid_til:
                 tilst, flyvetid = "flyv", 0.0
-                v = blomst["akse"] * 0.45 + np.r_[rng.normal(0, 0.15, 2), 0]
+                v = blomst["akse"] * 0.40 + np.r_[rng.normal(0, 0.05, 2), 0]
         else:
             flyvetid += dt
             if i < len(trin):
@@ -1214,10 +1214,12 @@ def sim_sommerfugl(rng, art, trin, t0, t1, dt=0.01):
                 maal = _vind(st[1], t) + st[1]["akse"] * H_SOMMERFUGL if st[0] == "land" else np.asarray(st[1], float)
             d = maal - p
             afst = np.linalg.norm(d)
-            fart = 0.95 * min(1.0, afst / 0.4) + 0.10
+            fast_fart = i < len(trin) and trin[i][0] == "flyv" and len(trin[i]) > 2
+            top = trin[i][2] if fast_fart else 0.95
+            fart = top * (max(0.7, min(1.0, afst / 0.4)) if fast_fart else min(1.0, afst / 0.4)) + 0.10 * top / 0.95
             vandre = np.array([math.sin(w[0] * 3 * t + wf[0]) + 0.6 * math.sin(w[1] * 5 * t + wf[1]),
                                math.sin(w[2] * 3 * t + wf[2]) + 0.6 * math.sin(w[3] * 5 * t + wf[3]),
-                               0.7 * math.sin(w[4] * 4 * t + wf[4]) + 0.4 * math.sin(w[5] * 7 * t + wf[5])]) * 0.75
+                               0.7 * math.sin(w[4] * 4 * t + wf[4]) + 0.4 * math.sin(w[5] * 7 * t + wf[5])]) * 0.75 * top / 0.95
             v_oensket = d / max(afst, 1e-6) * fart + vandre * min(1.0, afst / 0.5)
             v += (v_oensket - v) * min(1.0, dt * 5.0)
             p = p + v * dt
@@ -1234,7 +1236,7 @@ def sim_sommerfugl(rng, art, trin, t0, t1, dt=0.01):
                     tilst, blomst, sid_til = "sid", st[1], st[2]
                     sid_yaw = yaw + rng.normal(0, 0.5)
                     i += 1
-                elif st[0] == "flyv" and afst < 0.10:
+                elif st[0] == "flyv" and afst < (0.10 if top > 0.6 else 0.035):
                     i += 1
         bob = 0.008 * math.sin(2 * math.pi * slag * t + fase - 1.2) if tilst == "flyv" else 0.0
         T.append(t)
@@ -1253,21 +1255,34 @@ def _paa_kegle(b, phi, t, rho=None):
     return _vind(b, t) + R @ lok + b["akse"] * H_HUMLEBI
 
 
-def sim_humlebi(rng, trin, t0, t1, dt=0.01):
+def sim_humlebi(rng, trin, t0, t1, dt=0.01, se_fra=None):
     """trin: ("saml", blomst, til_t) | ("start", punkt) | ("hop", blomst, varighed, saml_til) | ("flyv", punkt, varighed).
-    Returnerer tider, positioner, kvaternioner og 1/0 for foldede vinger."""
+    se_fra: kameraets kigge-retning; så sidder bien på forsiden af blomsten og vender siden mod kameraet
+    (ellers kravler den rundt om keglen). Returnerer tider, positioner, kvaternioner og 1/0 for foldede vinger."""
     T, P, Q, S = [], [], [], []
     fase = rng.uniform(0, 6.28, 5)
+    if se_fra is not None:
+        kig = np.array([se_fra[0], se_fra[1], 0.0])
+        kig /= np.linalg.norm(kig)
+        tvaers = np.cross(kig, [0, 0, 1]) * rng.choice([-1, 1])
+        hd = tvaers * math.cos(0.35) + kig * math.sin(0.35)        # sidelæns, hovedet lidt ind mod midten
+        yaw_side = math.atan2(hd[1], hd[0])
+
+    def forside(b):                                              # vinklen i blomstens ramme, der vender mod kameraet
+        lok = ramme(b["akse"]) @ -kig
+        return math.atan2(lok[1], lok[0])
     trin = list(trin)
     t = t0
     if trin[0][0] == "saml":
         tilst, blomst, til = "saml", trin[0][1], trin[0][2]
         phi, omega = rng.uniform(0, 6.28), rng.choice([-1, 1]) * rng.uniform(0.7, 1.1)
+        if se_fra is not None:
+            phi = forside(blomst)
         p = _paa_kegle(blomst, phi, t)
     else:
         tilst, p, til = "svaev", np.array(trin[0][1], float), t0
     i = 1
-    yaw = rng.uniform(0, 6.28)
+    yaw = rng.uniform(0, 6.28) if se_fra is None else yaw_side
     rute = None
     while t <= t1 + 1e-9:
         if tilst in ("saml", "svaev") and t >= til and i < len(trin):
@@ -1275,7 +1290,7 @@ def sim_humlebi(rng, trin, t0, t1, dt=0.01):
             i += 1
             q0 = p.copy()
             if st[0] == "hop":
-                nphi = rng.uniform(0, 6.28)
+                nphi = rng.uniform(0, 6.28) if se_fra is None else forside(st[1])
                 q1 = _paa_kegle(st[1], nphi, t + st[2])
                 naeste = ("saml", st[1], st[3], nphi)
             else:
@@ -1288,10 +1303,14 @@ def sim_humlebi(rng, trin, t0, t1, dt=0.01):
             rute = (q0, k, q1, t, st[2], naeste)
             tilst = "flyv"
         if tilst == "saml":
-            phi += omega * dt
-            p = _paa_kegle(blomst, phi, t) + np.array([0.0006 * math.sin(9 * t + fase[0]), 0.0006 * math.sin(11 * t + fase[1]),
-                                                        0.0004 * math.sin(13 * t + fase[2])])
-            yaw = phi + math.copysign(math.pi / 2 + 0.35, omega)
+            if se_fra is None:
+                phi += omega * dt
+                p_phi, yaw = phi, phi + math.copysign(math.pi / 2 + 0.35, omega)
+            else:                                                # tripper lidt frem og tilbage på forsiden
+                p_phi = phi + 0.32 * math.sin(0.9 * t + fase[0])
+                yaw = gg_liv._glat_vinkel(yaw, yaw_side + 0.22 * math.sin(0.7 * t + fase[1]), 0.06)
+            p = _paa_kegle(blomst, p_phi, t) + np.array([0.0006 * math.sin(9 * t + fase[0]), 0.0006 * math.sin(11 * t + fase[1]),
+                                                          0.0004 * math.sin(13 * t + fase[2])])
             q = _quat(blomst["akse"], yaw, 0.32 + 0.08 * math.sin(5 * t + fase[3]), 0.06 * math.sin(3.1 * t + fase[4]))
             fold = 1.0
         elif tilst == "svaev":
@@ -1474,7 +1493,7 @@ def kamera(sc, coll, c0, h1, h2, h3, bi_T, bi_P, t0, t1):
         e2 = _blid((t - t0 - LETTER + 0.2) / 2.2)
         bi = np.array([np.interp(t, bi_T, bi_glat[:, j]) for j in range(3)])
         bi_r = np.array([np.interp(t, bi_T, bi_rolig[:, j]) for j in range(3)])
-        Pm.append((0.75 * h1["land"] + 0.25 * h2["land"]) * (1 - e2) + bi_r * e2)
+        Pm.append((0.62 * h1["land"] + 0.38 * h2["land"]) * (1 - e2) + bi_r * e2)
         e3 = _blid((t - t0 - FOKUS_SKIFT[0]) / (FOKUS_SKIFT[1] - FOKUS_SKIFT[0]))
         Pf.append(_vind(h1, t) * (1 - e3) + bi * e3)
     f = 1 + T * FPS
@@ -1514,13 +1533,19 @@ def opsaet(sc, fra=FRA, til=TIL, frø=3):
     retn = (h1["land"] - c0) / KAMERA_AFSTAND
     hojre = np.cross(retn, [0, 0, 1])
     hojre /= np.linalg.norm(hojre)
-    # takvingen: sidder og soler sig på solhatten, letter og flyver op forbi kameraet
+    # takvingen: sidder og soler sig på solhatten, letter og flagrer væk ind i baggrunden
     rod, vinger = ny_sommerfugl_naer("takvinge_helt", "takvinge", coll, rng)
-    ud1 = c0 - hojre * 0.25 + np.array([0, 0, 0.22]) + retn * 0.15
-    skriv_sommerfugl(rod, vinger, *sim_sommerfugl(rng, "takvinge", [("sid", h1, tl), ("flyv", ud1), ("flyv", ud1 - retn * 1.5)], t0, t1))
+    op = np.array([0.0, 0.0, 1.0])
+    bort = np.array([retn[0], retn[1], 0.0]) / np.linalg.norm(retn[:2])     # vandret, væk fra kameraet
+    lette = [("sid", h1, tl),
+             ("flyv", h1["land"] + op * 0.05, 0.25),                                 # løfter sig fra blomsten
+             ("flyv", h1["land"] + op * 0.06 + bort * 0.22 + hojre * 0.08, 0.32),    # flagrer bagud, væk fra kameraet
+             ("flyv", h1["land"] + op * 0.02 + bort * 0.70 + hojre * 0.22, 0.50),    # lavt ind over bedet i baggrunden
+             ("flyv", h1["land"] + op * 0.15 + bort * 2.0 + hojre * 0.50)]
+    skriv_sommerfugl(rod, vinger, *sim_sommerfugl(rng, "takvinge", lette, t0, t1))
     # humlebien: samler på H2, hopper til H3
     rod, foldet, sloer = ny_humlebi_naer("humlebi_helt", coll)
-    bi_T, bi_P, bi_Q, bi_S = sim_humlebi(rng, [("saml", h2, t0 + 4.3), ("hop", h3, 0.65, t1 + 5)], t0, t1)
+    bi_T, bi_P, bi_Q, bi_S = sim_humlebi(rng, [("saml", h2, t0 + 4.3), ("hop", h3, 0.65, t1 + 5)], t0, t1, se_fra=retn)
     skriv_humlebi(rod, foldet, sloer, bi_T, bi_P, bi_Q, bi_S)
     # baggrund: blomster 0,25-1,6 m bag solhatten
     bag = [b for b in blomster if 0.25 < (b["land"] - h1["land"]) @ retn < 1.6 and b is not h2 and b is not h3]
