@@ -20,6 +20,7 @@ konfiguratoren (`byg()` i `index.html`): Grid 65 plus en Grow Core i den indre v
 | `render_film.py` | Renderer filmen på GPU og samler den til MP4 |
 | `byg_scene.py` | Byggefilmen: trin for trin fra ét modul til et stort anlæg, med byggesæt-animation |
 | `gg_liv.py` | Vind i græs og planter, sommerfugle og humlebier (`--liv`) |
+| `gg_naerbillede.py` | Nærbillede af sommerfugle og humlebier i staudebedet (`--naerbillede`) |
 | `storyboard.py` | Laver et storyboard: billede pr. scene, tidslinje og kort med kameraets rute |
 | `storyboard_skabelon.html` | Siden, storyboardet fyldes ind i |
 
@@ -98,6 +99,22 @@ blender -b -P film/render_film.py -- --liv --kvalitet fuld --fra 1326 --til 1526
 På Windows: vælg **L** i `render_film_windows.bat`. Det er 8 sekunder af Grid 65-filmen (0:53–1:01),
 hvor kameraet går ud på dækkanten og letter over staudebedet. Insekterne bliver kun sat ind i
 det tidsrum, der renderes.
+
+### Nærbillede: sommerfugl og humlebi på solhatten
+
+Et roligt nærbillede (6 sekunder) i staudebedet foran loungen i fuld eftermiddagssol: en takvinge
+sidder på en solhat og letter forbi kameraet, mens en humlebi samler nektar og hopper videre til
+næste blomst. I baggrunden flyver en kålsommerfugl, en citronsommerfugl og flere humlebier, og
+loungen ligger som blød bokeh bag bedet. Kameraet har et 85 mm objektiv og glider langsomt ind, og
+fokus trækkes fra sommerfuglen over på humlebien. Stykket af bedet foran kameraet bygges om med
+detaljerede blomster (solhat, rudbeckia og marguerit), og insekterne har malede vinger, pels,
+følehorn og ben. Koden ligger i `gg_naerbillede.py`.
+
+```bash
+blender -b -P film/render_film.py -- --naerbillede --kvalitet fuld --ud film/render_naerbillede_fuld --mp4 film/naerbillede_fuld.mp4
+```
+
+På Windows: vælg **N** i `render_film_windows.bat`.
 
 ## Storyboard
 

@@ -32,10 +32,12 @@ echo   8  Storyboard
 echo.
 echo   Liv i haven (test):
 echo   L  Vind, sommerfugle og humlebier: 8 sek. af Grid 65-filmen i 1080p (ca. 15-20 min)
+echo   N  Nærbillede: sommerfugl og humlebi på solhatten, 6 sek. i 1080p (ca. 30-60 min)
 echo.
 echo   9  Afslut
 echo.
-choice /c 123456789L /n /m "  Tast 1-9 eller L: "
+choice /c 123456789LN /n /m "  Tast 1-9, L eller N: "
+if errorlevel 11 goto naerbillede
 if errorlevel 10 goto liv_test
 if errorlevel 9 goto :eof
 if errorlevel 8 goto byg_storyboard
@@ -83,6 +85,10 @@ goto faerdig
 
 :liv_test
 "%BLENDER%" -b -P film\render_film.py -- --liv --kvalitet fuld --fra 1326 --til 1526 --ud film\render_liv_test_fuld --mp4 film\liv_test_fuld.mp4
+goto faerdig
+
+:naerbillede
+"%BLENDER%" -b -P film\render_film.py -- --naerbillede --kvalitet fuld --ud film\render_naerbillede_fuld --mp4 film\naerbillede_fuld.mp4
 goto faerdig
 
 :faerdig

@@ -1,14 +1,14 @@
 """
 Nærbillede: sommerfugle og humlebier i staudebedet foran loungen (ca. 6 sekunder).
 
-    blender -b -P film/render_film.py -- --blend gg65.blend --naerbillede --kvalitet fuld
+    blender -b -P film/render_film.py -- --naerbillede --kvalitet fuld --ud film/render_naerbillede_fuld --mp4 film/naerbillede_fuld.mp4
 
 Bedet er bygget til at blive set på afstand (flade blomsterskiver på tykke stængler). Til
 nærbilledet erstattes stykket foran kameraet af et detaljeret staudebed med solhat, rudbeckia og
 margueritter, og der sættes detaljerede insekter ind: sommerfugle med malede vinger (over- og
 underside), følehorn og ben, og humlebier med pels, foldede vinger og pollen på bagbenene.
-Kameraet har et 70 mm objektiv med lav dybdeskarphed og motion blur; fokus følger blomsten,
-som sommerfuglen sidder på, og trækkes over på humlebien, når sommerfuglen letter.
+Kameraet har et 85 mm objektiv med lav dybdeskarphed og motion blur og glider langsomt ind; fokus
+følger blomsten, som sommerfuglen sidder på, og trækkes over på humlebien, når sommerfuglen letter.
 """
 import math
 
@@ -20,7 +20,6 @@ from mathutils import Matrix, Vector
 import gg_liv
 from gg_liv import FPS, vind_forskydning
 
-# billederne i filmen, hvor kameraet står ved staudebedet (55-61 s)
 # Bedet foran loungen ligger i fuld sol om eftermiddagen (bedet mod øst ligger i skygge af taget).
 # Billederne svarer til filmens 32-38 s, hvor man går langs loungen.
 FRA, TIL = 801, 950
@@ -587,6 +586,21 @@ def _staenk(rng, shape, skala=4, styrke=0.05):
     return 1.0 + styrke * nz
 
 
+def _blod_stoej(rng, shape, skala):
+    """Glat, lavfrekvent støj omkring 1 (bilineært interpoleret gitter), standardafvigelse ca. 0,5."""
+    h, w = shape
+    gy, gx = h // skala + 2, w // skala + 2
+    nz = rng.normal(size=(gy, gx)) * 0.6
+    y = np.arange(h) / skala
+    x = np.arange(w) / skala
+    y0, x0 = y.astype(int), x.astype(int)
+    fy, fx = (y - y0)[:, None], (x - x0)[None, :]
+    fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx)
+    a = nz[y0][:, x0] * (1 - fx) + nz[y0][:, x0 + 1] * fx
+    b = nz[y0 + 1][:, x0] * (1 - fx) + nz[y0 + 1][:, x0 + 1] * fx
+    return 1.0 + a * (1 - fy) + b * fy
+
+
 def vinge_teksturer(art, rng):
     """(overside, underside) som RGBA-arrays (sRGB), samt de udglattede omrids."""
     (fpts, f_spids, f_hjoerne), (hpts, h_fra, h_til) = VINGEFORM[art]
@@ -611,14 +625,15 @@ def vinge_teksturer(art, rng):
     rodF, rodH = np.array(fpts[0]) * 0.6, np.array(hpts[0]) * 0.6
     rF = np.hypot(U - rodF[0], V - rodF[1])
     rH = np.hypot(U - rodH[0], V - rodH[1])
-    ribF = _sat((0.0065 - _ribber(F, rodF, 0.10, f_hjoerne / len(fpts) + 0.05, 9, U, V)) / 0.003)
-    ribH = _sat((0.0065 - _ribber(H, rodH, 0.12, h_til / len(hpts), 8, U, V, -0.04)) / 0.003)
+    ribF = _sat((0.0045 - _ribber(F, rodF, 0.10, f_hjoerne / len(fpts) + 0.05, 9, U, V)) / 0.003)
+    ribH = _sat((0.0045 - _ribber(H, rodH, 0.12, h_til / len(hpts), 8, U, V, -0.04)) / 0.003)
     fs, fh = f_spids / len(fpts), f_hjoerne / len(fpts)
     hs_, ht = h_fra / len(hpts), h_til / len(hpts)
     yderF = (fF > fs) & (fF < fh)
     yderH = (fH > hs_) & (fH < ht)
     forkantF = fF < fs
     skael = _staenk(rng, U.shape)
+    lav = _blod_stoej(rng, U.shape, 64)         # lavfrekvent støj: bløde, uregelmæssige kanter
     sider = []
     for over in (True, False):
         imgF = np.zeros(U.shape + (3,))
@@ -647,33 +662,41 @@ def vinge_teksturer(art, rng):
         elif art == "takvinge":
             if over:
                 _lag(imgF, 0xe2641c, np.ones(U.shape))
-                _lag(imgF, 0x3a2416, 0.9 * _sat((0.20 - rF) / 0.08))
+                _lag(imgF, 0xc94e12, 0.45 * _sat((0.55 - rF) / 0.35))      # dybere orange ind mod roden
+                _lag(imgF, 0xee7a2a, 0.35 * _sat((lav - 1.0) * 1.5))
+                _lag(imgF, 0x3a2416, 0.9 * _sat((0.20 + 0.02 * lav - rF) / 0.10))
                 sF = fF / fs
-                blok_sort = ((sF > 0.12) & (sF < 0.30)) | ((sF > 0.44) & (sF < 0.62)) | ((sF > 0.76) & (sF < 1.0))
-                blok_gul = ((sF > 0.30) & (sF < 0.44)) | ((sF > 0.62) & (sF < 0.76))
-                _lag(imgF, 0x1a1410, forkantF * blok_sort * _sat((0.15 - dF) / 0.025))
-                _lag(imgF, 0xf2c84a, forkantF * blok_gul * _sat((0.11 - dF) / 0.02))
+                def trin(x, a, b, bl=0.035):
+                    return _sat((x - a) / bl + 0.5) * _sat((b - x) / bl + 0.5)
+                for a, b, dyb, farve in ((0.10, 0.30, 0.16, 0x1a1410), (0.43, 0.62, 0.15, 0x1a1410),
+                                         (0.75, 0.97, 0.13, 0x1a1410), (0.31, 0.42, 0.10, 0xf2c84a), (0.63, 0.74, 0.09, 0xf2c84a)):
+                    midt = 1.0 - ((sF - (a + b) / 2) / ((b - a) / 2 + 1e-9)) ** 2     # dybest midt i blokken: kileform
+                    d_graense = dyb * (0.55 + 0.45 * _sat(midt)) * (0.92 + 0.08 * lav)
+                    _lag(imgF, farve, forkantF * trin(sF, a, b) * _sat((d_graense - dF) / 0.022))
                 spids_p = F[int(fs * len(F))]
-                _lag(imgF, 0xf4efe2, _plet(U, V, spids_p + np.array([-0.08, -0.07]), 0.03))
-                _lag(imgF, 0x1a1410, _plet(U, V, (0.02, 0.48), 0.036) + _plet(U, V, (-0.05, 0.61), 0.03)
-                     + _plet(U, V, (-0.09, 0.40), 0.05))
+                _lag(imgF, 0xf4efe2, _plet(U, V, spids_p + np.array([-0.08, -0.07]), 0.03, 0.5))
+                _lag(imgF, 0x1a1410, _plet(U, V, (0.02, 0.48), 0.036, 0.45) + _plet(U, V, (-0.05, 0.61), 0.03, 0.45)
+                     + _plet(U, V, (-0.09, 0.40), 0.05, 0.4))
                 _lag(imgH, 0xe2641c, np.ones(U.shape))
-                _lag(imgH, 0x1f1510, _sat((0.42 - rH) / 0.05))
+                _lag(imgH, 0xf08a36, 0.3 * _sat((lav - 1.0) * 1.5))
+                graense = 0.42 + 0.035 * (lav - 1.0) + 0.012 * np.sin(np.arctan2(V - rodH[1], U - rodH[0]) * 9)
+                _lag(imgH, 0x1f1510, _sat((graense - rH) / 0.09))      # mørk, lodden rod med blød kant
                 for img, d, frac, yd, a, b, nl in ((imgF, dF, fF, yderF, fs, fh, 7), (imgH, dH, fH, yderH, hs_, ht, 6)):
-                    _lag(img, 0x2a1a10, yd * _sat((0.058 - d) / 0.012))
+                    _lag(img, 0x2a1a10, yd * _sat((0.058 - d) / 0.016))
                     lune = yd * _sat((np.sin(2 * math.pi * (frac - a) / (b - a) * nl) - 0.45) / 0.3)
-                    _lag(img, 0x3456a8, 0.85 * lune * _sat((d - 0.020) / 0.005) * _sat((0.034 - d) / 0.005))
+                    _lag(img, 0x3456a8, 0.8 * lune * _sat((d - 0.020) / 0.007) * _sat((0.034 - d) / 0.007))
                     kant = _sat((0.006 - d) / 0.003)
                     tern = np.sin(2 * math.pi * frac * 60) > 0.3
                     _lag(img, 0x8f8270, 0.6 * kant * tern * yd)
-                _lag(imgF, 0x2a1a10, 0.5 * ribF)
-                _lag(imgH, 0x2a1a10, 0.4 * ribH)
+                _lag(imgF, 0x2a1a10, 0.28 * ribF)
+                _lag(imgH, 0x2a1a10, 0.22 * ribH)
             else:
                 _lag(imgF, 0x6d5a44, np.ones(U.shape))
-                _lag(imgF, 0x2e241b, _sat((0.30 - rF) / 0.08))
-                _lag(imgF, 0xb8a37a, _sat((rF - 0.36) / 0.04) * _sat((0.62 - rF) / 0.06))
+                rFs, rHs = rF + 0.03 * (lav - 1.0), rH + 0.03 * (lav - 1.0)
+                _lag(imgF, 0x2e241b, _sat((0.30 - rFs) / 0.08))
+                _lag(imgF, 0xb8a37a, 0.85 * _sat((rFs - 0.36) / 0.05) * _sat((0.62 - rFs) / 0.08))
                 _lag(imgH, 0x3a2c20, np.ones(U.shape))
-                _lag(imgH, 0x8a7558, _sat((rH - 0.44) / 0.03) * _sat((0.53 - rH) / 0.03))
+                _lag(imgH, 0x8a7558, 0.8 * _sat((rHs - 0.44) / 0.04) * _sat((0.53 - rHs) / 0.04))
                 _lag(imgF, 0x241a12, 0.5 * ribF)
                 _lag(imgH, 0x241a12, 0.5 * ribH)
         else:  # citronsommerfugl

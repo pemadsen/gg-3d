@@ -251,9 +251,12 @@ def main():
         sc.render.filepath = os.path.join(mappe, "")
         sc.render.use_overwrite = False          # spring færdige billeder over (genoptag)
         sc.render.use_placeholder = True         # reserver billedet, så flere maskiner kan dele arbejdet
+        if "--naerbillede" in a:                 # nærbillede med sommerfugle og humlebier (gg_naerbillede.py)
+            import gg_naerbillede
+            gg_naerbillede.opsaet(sc)
         sc.frame_start = int(arg(a, "--fra", sc.frame_start))
         sc.frame_end = int(arg(a, "--til", sc.frame_end))
-        if "--liv" in a:                         # vind, sommerfugle og humlebier (gg_liv.py)
+        if "--liv" in a and "--naerbillede" not in a:   # vind, sommerfugle og humlebier (gg_liv.py)
             import gg_liv
             gg_liv.tilfoej_liv(sc)
         print(f"Renderer billede {sc.frame_start}-{sc.frame_end} i {rx}x{ry} med {sc.cycles.samples} samples til {mappe}")
