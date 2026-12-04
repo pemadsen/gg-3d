@@ -837,11 +837,35 @@ def pels_gruppe():
     L.new(sk.outputs[0], iop.inputs["Scale"])
     real = N.new("GeometryNodeRealizeInstances")
     L.new(iop.outputs["Instances"], real.inputs[0])
-    rad = N.new("GeometryNodeSetCurveRadius")
-    L.new(real.outputs[0], rad.inputs["Curve"])
-    L.new(gi.outputs["Radius"], rad.inputs["Radius"])
+    # kurver renderes ikke fra et mesh-objekt: gør hvert hår til et tyndt, spidst rør (3 kanter)
+    res = N.new("GeometryNodeResampleCurve")
+    res.inputs["Count"].default_value = 3
+    L.new(real.outputs[0], res.inputs["Curve"])
+    sp = N.new("GeometryNodeSplineParameter")
+    gem = N.new("GeometryNodeStoreNamedAttribute")
+    gem.data_type = "FLOAT"
+    gem.domain = "POINT"
+    gem.inputs["Name"].default_value = "haar_t"
+    L.new(res.outputs["Curve"], gem.inputs["Geometry"])
+    L.new(sp.outputs["Factor"], gem.inputs["Value"])
+    spids = N.new("ShaderNodeMath")
+    spids.operation = "MULTIPLY_ADD"
+    spids.inputs[1].default_value = -0.75
+    spids.inputs[2].default_value = 1.0
+    L.new(sp.outputs["Factor"], spids.inputs[0])
+    tyk = N.new("ShaderNodeMath")
+    tyk.operation = "MULTIPLY"
+    L.new(spids.outputs[0], tyk.inputs[0])
+    L.new(gi.outputs["Radius"], tyk.inputs[1])
+    prof = N.new("GeometryNodeCurvePrimitiveCircle")
+    prof.inputs["Resolution"].default_value = 3
+    prof.inputs["Radius"].default_value = 1.0
+    c2m = N.new("GeometryNodeCurveToMesh")
+    L.new(gem.outputs["Geometry"], c2m.inputs["Curve"])
+    L.new(prof.outputs["Curve"], c2m.inputs["Profile Curve"])
+    L.new(tyk.outputs[0], c2m.inputs["Scale"])
     sm = N.new("GeometryNodeSetMaterial")
-    L.new(rad.outputs["Curve"], sm.inputs["Geometry"])
+    L.new(c2m.outputs["Mesh"], sm.inputs["Geometry"])
     L.new(gi.outputs["Materiale"], sm.inputs["Material"])
     join = N.new("GeometryNodeJoinGeometry")
     L.new(sm.outputs["Geometry"], join.inputs[0])
@@ -885,11 +909,12 @@ def pels_mat(kilde, navn, moerk=0.45, krop=False):
     if krop:
         mix.inputs[7].default_value = (moerk, moerk, moerk, 1)
     else:
-        hi = N.new("ShaderNodeHairInfo")
+        hi = N.new("ShaderNodeAttribute")               # 0 ved roden, 1 i spidsen (gemt af Pels-noderne)
+        hi.attribute_name = "haar_t"
         mr = N.new("ShaderNodeMapRange")
         mr.inputs["To Min"].default_value = moerk
         mr.inputs["To Max"].default_value = 1.0
-        L.new(hi.outputs["Intercept"], mr.inputs["Value"])
+        L.new(hi.outputs["Fac"], mr.inputs["Value"])
         L.new(mr.outputs["Result"], mix.inputs[7])
     L.new(mix.outputs[2], b.inputs["Base Color"])
     return m
